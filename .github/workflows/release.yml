@@ -2,32 +2,47 @@ name: Release Binaries
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
   workflow_dispatch:
     inputs:
-      publish_release:
-        description: "Create a Draft GitHub Release with attached binaries"
-        type: boolean
-        required: false
-        default: false
-      prerelease:
-        description: "Mark GitHub Release as pre-release"
-        type: boolean
-        required: false
-        default: true
       include_macos:
-        description: "Also build unsigned macOS arm64 DMG"
+        description: "Also build unsigned macOS arm64 DMG (artifact-only)"
         type: boolean
         required: false
         default: false
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
+  release-please:
+    name: Automated Release Versioning
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
   build-windows:
     name: Build Windows x64 Binaries
+    needs: [release-please]
+    if: >-
+      ${{
+        always() &&
+        (
+          github.event_name == 'workflow_dispatch' ||
+          needs.release-please.outputs.release_created == 'true'
+        )
+      }}
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -57,6 +72,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           New-Item -ItemType Directory -Force -Path release-assets | Out-Null
 
           $msiFiles = Get-ChildItem -Path src-tauri/target/release/bundle/msi -Filter '*.msi' -ErrorAction SilentlyContinue
@@ -72,7 +88,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path portable-stage | Out-Null
           Copy-Item -Path $exePath -Destination portable-stage/
           Copy-Item -Path README.md -Destination portable-stage/
-          Compress-Archive -Path portable-stage/* -DestinationPath release-assets/ExiLense-windows-x64-portable.zip -Force
+          $zipName = "ExiLense-v$version-windows-x64-portable.zip"
+          Compress-Archive -Path portable-stage/* -DestinationPath "release-assets/$zipName" -Force
           Remove-Item -Recurse -Force portable-stage
 
           $hashLines = Get-ChildItem -Path release-assets -File | Sort-Object Name | ForEach-Object {
@@ -91,7 +108,8 @@ jobs:
 
   build-macos:
     name: Build macOS arm64 DMG
-    if: ${{ inputs.include_macos == true }}
+    needs: [release-please]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.include_macos == true }}
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -133,82 +151,45 @@ jobs:
           path: release-assets-macos/*
           retention-days: 30
 
-  publish-release:
-    name: Create Draft GitHub Release
+  attach-release-assets:
+    name: Attach Binaries to GitHub Release
     runs-on: ubuntu-latest
-    needs: [build-windows, build-macos]
+    needs: [release-please, build-windows, build-macos]
     if: >-
       ${{
         always() &&
+        needs.release-please.outputs.release_created == 'true' &&
         needs.build-windows.result == 'success' &&
-        (needs.build-macos.result == 'success' || needs.build-macos.result == 'skipped') &&
-        (startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true)
+        (needs.build-macos.result == 'success' || needs.build-macos.result == 'skipped')
       }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
           path: dist-release
           merge-multiple: true
 
-      - name: Merge checksums and compute release metadata
-        id: meta
+      - name: Merge checksums, upload assets, and append PoE 2 notice
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
         shell: bash
         run: |
           set -euo pipefail
           cat dist-release/SHA256SUMS-*.txt | sort -k2 > dist-release/SHA256SUMS.txt
           rm -f dist-release/SHA256SUMS-*.txt
 
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-          else
-            PKG_VER="$(node -p "require('./package.json').version")"
-            TAG="v${PKG_VER}-build.${GITHUB_RUN_NUMBER}"
-          fi
+          gh release upload "${TAG}" dist-release/* --clobber
 
-          if [[ "${TAG}" == *-* || "${{ inputs.prerelease }}" == "true" ]]; then
-            PRERELEASE="true"
-          else
-            PRERELEASE="false"
-          fi
-
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
-
-          cat > /tmp/release-notes.md <<EOF
-          ## ExiLense ${TAG} (Path of Exile 2)
-
-          Draft release built by GitHub Actions for Path of Exile 2 Waystone Risk Analyzer and Defence Analyzer.
-
-          ### Included assets
-          - Windows x64 MSI installer, NSIS installer, and portable ZIP (\`exilense.exe\` + \`README.md\`)
-          - Optional macOS arm64 DMG (when \`include_macos\` is enabled)
-          - \`SHA256SUMS.txt\`
+          gh release view "${TAG}" --json body -q .body > /tmp/release-notes.md
+          cat >> /tmp/release-notes.md <<'EOF'
 
           ### Important notices
           - **Path of Exile 2 only:** PoE 1 Map items are rejected.
-          - **Rule pack status:** Bundles \`0.1-demo\` (\`unverified_demo\`). Real PoE 2 1.0.1 EN Waystone copies (EX-02) are not yet collected, so selecting \`PoE 2 1.0.1 EN (Unverified)\` routes analysis to \`REVIEW\`.
+          - **Rule pack status:** Bundles `0.1-demo` (`unverified_demo`). Real PoE 2 1.0.1 EN Waystone copies (EX-02) are not yet collected, so selecting `PoE 2 1.0.1 EN (Unverified)` routes analysis to `REVIEW`.
           - **Independent project:** ExiLense is not affiliated with or endorsed by Grinding Gear Games.
           - **Unsigned binaries:** Windows SmartScreen may warn on unsigned personal builds.
           EOF
 
+          gh release edit "${TAG}" --notes-file /tmp/release-notes.md
           ls -lh dist-release
-
-      - name: Create Draft GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          EXTRA_FLAGS=()
-          if [[ "${{ steps.meta.outputs.prerelease }}" == "true" ]]; then
-            EXTRA_FLAGS+=(--prerelease)
-          fi
-          gh release create "${{ steps.meta.outputs.tag }}" dist-release/* \
-            --draft \
-            --title "ExiLense ${{ steps.meta.outputs.tag }} (Path of Exile 2)" \
-            --notes-file /tmp/release-notes.md \
-            "${EXTRA_FLAGS[@]}"

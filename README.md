@@ -62,7 +62,7 @@ bun run tauri build
    - Measure 100 warm analyses and 10-minute idle CPU/RAM against `N01` (`QA-24`).
 5. GitHub Actions pipelines:
    - `.github/workflows/ci.yml` runs on `push` to `main`, `pull_request`, and manual dispatch on `windows-latest` (typecheck, Vitest, Vite build, Rust unit tests, Windows compile, and G02-G04 compliance audit).
-   - `.github/workflows/release.yml` builds Windows x64 MSI, NSIS `.exe`, portable `ExiLense-windows-x64-portable.zip`, optional unsigned macOS arm64 `.dmg`, and `SHA256SUMS.txt`. Push a `v*` tag (for example `git tag v0.1.0-alpha.1 && git push origin v0.1.0-alpha.1`) to build and create a Draft GitHub Release, or trigger `workflow_dispatch` with `publish_release=false` for artifact-only builds.
+   - `.github/workflows/release.yml` automates semantic versioning with `release-please` on every push to `main` using Conventional Commits (`fix:` / `feat:` bump `0.1.x` pre-1.0, breaking changes bump `0.2.0`). Merge the auto-created Release PR to update `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `CHANGELOG.md`, tag `vX.Y.Z`, create the GitHub Release, build Windows x64 MSI, NSIS `.exe`, `ExiLense-v<version>-windows-x64-portable.zip`, and `SHA256SUMS.txt`, and attach them automatically. No manual tagging is needed. Manual `workflow_dispatch` runs artifact-only builds (with optional `include_macos=true`).
 
 ## Collecting real Waystone samples (EX-02)
 

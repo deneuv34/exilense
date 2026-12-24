@@ -1,3 +1,4 @@
+import pkg from "../../../package.json";
 import { DEMO_RULE_PACK } from "../../domain/rulesLoader";
 
 export function AboutPanel() {
@@ -5,7 +6,7 @@ export function AboutPanel() {
     <div className="stack" style={{ gap: 16 }}>
       <section className="card stack">
         <h2 className="card-title" style={{ margin: 0 }}>
-          About ExiLense v0.1.0
+          About ExiLense v{pkg.version}
         </h2>
         <p style={{ margin: 0 }}>
           ExiLense is an independent project not affiliated with or endorsed by Grinding Gear Games.
