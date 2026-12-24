@@ -1,0 +1,463 @@
+{
+  "version": "0.1",
+  "capacityHoursPerDay": 6,
+  "phases": [
+    {
+      "id": "S0",
+      "name": "Validasi awal",
+      "goal": "Buktikan format input dan kelayakan panel pada perangkat target."
+    },
+    {
+      "id": "S1",
+      "name": "Prototipe lokal",
+      "goal": "Tempel teks, pilih profil, lihat alasan dan simulasi resistansi."
+    },
+    {
+      "id": "S2",
+      "name": "Integrasi desktop",
+      "goal": "Uji jalur hotkey opsional, penyimpanan dan panel di atas game."
+    },
+    {
+      "id": "S3",
+      "name": "Uji dan rilis pribadi",
+      "goal": "Uji data terpisah, lakukan pilot, siapkan paket dan pemulihan."
+    }
+  ],
+  "tasks": [
+    {
+      "id": "EX-01",
+      "phase": "S0",
+      "title": "Batas akses",
+      "hours": 3,
+      "dependsOn": [],
+      "requirements": [
+        "G01",
+        "G02",
+        "G03",
+        "G04",
+        "G05"
+      ],
+      "acceptanceTests": [
+        "QA-01",
+        "QA-02",
+        "QA-03",
+        "QA-04"
+      ],
+      "doneWhen": "Catat versi kebijakan, izin yang dipakai dan daftar perilaku terlarang. Tetapkan penanggung jawab tinjauan.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-02",
+      "phase": "S0",
+      "title": "Sampel Waystone",
+      "hours": 5,
+      "dependsOn": [
+        "EX-01"
+      ],
+      "requirements": [
+        "F04",
+        "F05",
+        "F06",
+        "F13"
+      ],
+      "acceptanceTests": [
+        "QA-09",
+        "QA-10",
+        "QA-11",
+        "QA-12",
+        "QA-22"
+      ],
+      "doneWhen": "Kumpulkan 30 salinan EN dengan izin. Kunci 20 untuk uji akhir. Buat anotasi independen per baris serta daftar format yang belum didukung.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-03",
+      "phase": "S0",
+      "title": "Uji platform",
+      "hours": 4,
+      "dependsOn": [
+        "EX-01"
+      ],
+      "requirements": [
+        "F03",
+        "F10",
+        "F11"
+      ],
+      "acceptanceTests": [
+        "QA-05",
+        "QA-17",
+        "QA-18"
+      ],
+      "doneWhen": "Catat OS, mode layar, konflik tombol dan hasil uji fokus. Pilih panel atau jendela biasa. Simpan keputusan teknis.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-04",
+      "phase": "S1",
+      "title": "Kontrak domain",
+      "hours": 4,
+      "dependsOn": [
+        "EX-02"
+      ],
+      "requirements": [
+        "F01",
+        "F04",
+        "F05",
+        "F06",
+        "F08"
+      ],
+      "acceptanceTests": [
+        "QA-06",
+        "QA-09",
+        "QA-10",
+        "QA-12",
+        "QA-14"
+      ],
+      "doneWhen": "Kunci tipe data, enum kesalahan, versi paket aturan dan validasi kedua arah. Semua input tak valid punya keluaran terdefinisi.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-05",
+      "phase": "S1",
+      "title": "Profil dan pertahanan",
+      "hours": 6,
+      "dependsOn": [
+        "EX-04"
+      ],
+      "requirements": [
+        "F01",
+        "F02",
+        "F07"
+      ],
+      "acceptanceTests": [
+        "QA-06",
+        "QA-07",
+        "QA-08",
+        "QA-13"
+      ],
+      "doneWhen": "Profil dalam memori mendukung nilai negatif, batas maksimum per elemen dan celah resistansi. Edit menghapus hasil lama.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-06",
+      "phase": "S1",
+      "title": "Parser teks EN",
+      "hours": 9,
+      "dependsOn": [
+        "EX-04"
+      ],
+      "requirements": [
+        "F04",
+        "F05",
+        "F06"
+      ],
+      "acceptanceTests": [
+        "QA-09",
+        "QA-10",
+        "QA-11",
+        "QA-12"
+      ],
+      "doneWhen": "Pisahkan metadata, delapan keluarga modifikasi dan baris asing. Uji CRLF, duplikat, tanda negatif serta teks di luar cakupan.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-07",
+      "phase": "S1",
+      "title": "Kalkulator dan aturan",
+      "hours": 7,
+      "dependsOn": [
+        "EX-05",
+        "EX-06"
+      ],
+      "requirements": [
+        "F07",
+        "F08",
+        "F09"
+      ],
+      "acceptanceTests": [
+        "QA-13",
+        "QA-14",
+        "QA-15",
+        "QA-16"
+      ],
+      "doneWhen": "Hitung dampak terpisah dari skor. Uji kombinasi, batas kategori, urutan alasan, aturan hindari dan kasus tidak lengkap.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-08",
+      "phase": "S1",
+      "title": "Alur tempel manual",
+      "hours": 6,
+      "dependsOn": [
+        "EX-07"
+      ],
+      "requirements": [
+        "F03",
+        "F09",
+        "F10",
+        "F11"
+      ],
+      "acceptanceTests": [
+        "QA-05",
+        "QA-12",
+        "QA-17",
+        "QA-18"
+      ],
+      "doneWhen": "Hubungkan tempel, analisis dan detail. Hapus hasil kedaluwarsa. Demo semua status dengan data sintetis tanpa game.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-09",
+      "phase": "S1",
+      "title": "Regresi domain",
+      "hours": 4,
+      "dependsOn": [
+        "EX-08"
+      ],
+      "requirements": [
+        "F05",
+        "F07",
+        "F08",
+        "F09"
+      ],
+      "acceptanceTests": [
+        "QA-10",
+        "QA-13",
+        "QA-14",
+        "QA-15",
+        "QA-16"
+      ],
+      "doneWhen": "Jalankan vektor hasil acuan pada Jest. Tambahkan uji invariansi urutan, rentang nilai dan input acak terbatas.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-10",
+      "phase": "S2",
+      "title": "Penyimpanan lokal",
+      "hours": 7,
+      "dependsOn": [
+        "EX-05",
+        "EX-09"
+      ],
+      "requirements": [
+        "F01",
+        "F12",
+        "F13"
+      ],
+      "acceptanceTests": [
+        "QA-07",
+        "QA-19",
+        "QA-20"
+      ],
+      "doneWhen": "Implementasikan migrasi transaksional, hapus profil, reset dan pemulihan cadangan. Buktikan teks mentah tidak tersimpan.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-11",
+      "phase": "S2",
+      "title": "Hotkey opsional",
+      "hours": 9,
+      "dependsOn": [
+        "EX-03",
+        "EX-08",
+        "EX-10"
+      ],
+      "requirements": [
+        "G01",
+        "G02",
+        "G03",
+        "F03"
+      ],
+      "acceptanceTests": [
+        "QA-01",
+        "QA-02",
+        "QA-03",
+        "QA-04",
+        "QA-05"
+      ],
+      "doneWhen": "Ikat pembacaan ke aksi fisik. Uji tombol ditahan, konflik, izin dicabut, saat sibuk dan kegagalan tanpa baca ulang.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-12",
+      "phase": "S2",
+      "title": "Panel tanpa fokus",
+      "hours": 9,
+      "dependsOn": [
+        "EX-03",
+        "EX-08",
+        "EX-11"
+      ],
+      "requirements": [
+        "F09",
+        "F10",
+        "F11"
+      ],
+      "acceptanceTests": [
+        "QA-17",
+        "QA-18",
+        "QA-23"
+      ],
+      "doneWhen": "Tampilkan ringkasan pasif. Verifikasi fokus, klik, skala dan multi-monitor. Jika gagal, kirim mode jendela saja.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-13",
+      "phase": "S2",
+      "title": "Versi dan kegagalan",
+      "hours": 5,
+      "dependsOn": [
+        "EX-10",
+        "EX-12"
+      ],
+      "requirements": [
+        "F06",
+        "F11",
+        "F12",
+        "F13"
+      ],
+      "acceptanceTests": [
+        "QA-11",
+        "QA-12",
+        "QA-18",
+        "QA-19",
+        "QA-20"
+      ],
+      "doneWhen": "Blokir kesimpulan jika versi salah. Buang respons lama. Sediakan pesan perbaikan dan mode sementara bila basis data gagal.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-14",
+      "phase": "S2",
+      "title": "Audit integrasi",
+      "hours": 6,
+      "dependsOn": [
+        "EX-11",
+        "EX-12",
+        "EX-13"
+      ],
+      "requirements": [
+        "G01",
+        "G02",
+        "G03",
+        "G04",
+        "G05"
+      ],
+      "acceptanceTests": [
+        "QA-01",
+        "QA-02",
+        "QA-03",
+        "QA-04",
+        "QA-19",
+        "QA-21"
+      ],
+      "doneWhen": "Uji izin native, akses jaringan, log dan input sintetis saat sesi offline. Lampirkan bukti tanpa data pribadi.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-15",
+      "phase": "S3",
+      "title": "Uji sampel terpisah",
+      "hours": 8,
+      "dependsOn": [
+        "EX-09",
+        "EX-14"
+      ],
+      "requirements": [
+        "F04",
+        "F05",
+        "F06",
+        "F07",
+        "F08",
+        "F09",
+        "F13"
+      ],
+      "acceptanceTests": [
+        "QA-09",
+        "QA-10",
+        "QA-11",
+        "QA-12",
+        "QA-13",
+        "QA-14",
+        "QA-15",
+        "QA-16",
+        "QA-22"
+      ],
+      "doneWhen": "Bandingkan hasil dengan anotasi terkunci. Catat cakupan, salah klasifikasi serta versi. Regresi wajib lulus sebelum pilot.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-16",
+      "phase": "S3",
+      "title": "Performa dan akses",
+      "hours": 6,
+      "dependsOn": [
+        "EX-14"
+      ],
+      "requirements": [
+        "F03",
+        "F10",
+        "F11",
+        "N01",
+        "N02"
+      ],
+      "acceptanceTests": [
+        "QA-05",
+        "QA-17",
+        "QA-18",
+        "QA-23",
+        "QA-24"
+      ],
+      "doneWhen": "Ukur latensi, CPU dan memori pada mesin acuan. Uji akses keyboard, kontras, skala dan posisi panel.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-17",
+      "phase": "S3",
+      "title": "Pilot pribadi",
+      "hours": 10,
+      "dependsOn": [
+        "EX-15",
+        "EX-16"
+      ],
+      "requirements": [
+        "F02",
+        "F09",
+        "F10",
+        "N03"
+      ],
+      "acceptanceTests": [
+        "QA-08",
+        "QA-17",
+        "QA-22",
+        "QA-25"
+      ],
+      "doneWhen": "Jalankan dua sesi berisi total 20 keputusan. Catat waktu, koreksi dan salah tafsir. Perbaiki masalah prioritas tinggi.",
+      "status": "todo"
+    },
+    {
+      "id": "EX-18",
+      "phase": "S3",
+      "title": "Paket dan pemulihan",
+      "hours": 6,
+      "dependsOn": [
+        "EX-17"
+      ],
+      "requirements": [
+        "G04",
+        "G05",
+        "F12",
+        "F13",
+        "N04"
+      ],
+      "acceptanceTests": [
+        "QA-19",
+        "QA-20",
+        "QA-21",
+        "QA-26"
+      ],
+      "doneWhen": "Uji pemasangan bersih, peningkatan versi dan rollback. Catat versi, batas fitur, hasil uji, kebijakan terbaru dan keputusan rilis.",
+      "status": "todo"
+    }
+  ]
+}

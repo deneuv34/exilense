@@ -1,0 +1,1059 @@
+{
+  "schemaVersion": 1,
+  "description": "Input ternormalisasi sintetis untuk fungsi evaluasi. Tiap expected adalah subset keluaran wajib. Tidak menguji format teks klien.",
+  "cases": [
+    {
+      "id": "V01",
+      "title": "Profil awal, satu penalti maksimum",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 10,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": []
+        },
+        "mods": [
+          {
+            "id": "W1",
+            "value": 8
+          }
+        ],
+        "issues": [],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": 30,
+        "verdict": "CAUTION",
+        "contributions": {
+          "W1": 30
+        },
+        "fire": {
+          "before": 250,
+          "after": 330,
+          "deltaPct": 32
+        }
+      }
+    },
+    {
+      "id": "V02",
+      "title": "Dua pemicu dengan satu bonus",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 10,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": []
+        },
+        "mods": [
+          {
+            "id": "W1",
+            "value": 8
+          },
+          {
+            "id": "W5",
+            "value": 22
+          }
+        ],
+        "issues": [],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": 60,
+        "verdict": "HIGH",
+        "contributions": {
+          "W1": 30,
+          "W5": 20,
+          "B1": 10
+        }
+      }
+    },
+    {
+      "id": "V03",
+      "title": "Chaos di bawah target dan recovery turun",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 10,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": []
+        },
+        "mods": [
+          {
+            "id": "W2",
+            "value": 20
+          },
+          {
+            "id": "W3",
+            "value": 36
+          }
+        ],
+        "issues": [],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": 60,
+        "verdict": "HIGH",
+        "contributions": {
+          "W2": 30,
+          "W3": 20,
+          "B2": 10
+        }
+      }
+    },
+    {
+      "id": "V04",
+      "title": "Chaos lebih tinggi, Waystone identik",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 55,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": []
+        },
+        "mods": [
+          {
+            "id": "W2",
+            "value": 20
+          },
+          {
+            "id": "W3",
+            "value": 36
+          }
+        ],
+        "issues": [],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": 45,
+        "verdict": "CAUTION",
+        "contributions": {
+          "W2": 15,
+          "W3": 20,
+          "B2": 10
+        }
+      }
+    },
+    {
+      "id": "V05",
+      "title": "Kerusakan elemen tidak relevan",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 10,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": []
+        },
+        "mods": [
+          {
+            "id": "W8",
+            "value": 35
+          }
+        ],
+        "issues": [],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": 0,
+        "verdict": "LOW",
+        "contributions": {
+          "W8": 0
+        }
+      }
+    },
+    {
+      "id": "V06",
+      "title": "Preferensi eksplisit menang",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 10,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": [
+            "W8"
+          ]
+        },
+        "mods": [
+          {
+            "id": "W8",
+            "value": 35
+          }
+        ],
+        "issues": [],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": 0,
+        "verdict": "AVOID",
+        "contributions": {
+          "W8": 0
+        }
+      }
+    },
+    {
+      "id": "V07",
+      "title": "Data tidak lengkap menang atas preferensi",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 10,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": [
+            "W8"
+          ]
+        },
+        "mods": [
+          {
+            "id": "W8",
+            "value": 35
+          }
+        ],
+        "issues": [
+          "UNKNOWN_MOD"
+        ],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": null,
+        "verdict": "REVIEW"
+      }
+    },
+    {
+      "id": "V08",
+      "title": "Cegah penjumlahan ganda",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 10,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": []
+        },
+        "mods": [
+          {
+            "id": "W5",
+            "value": 22
+          },
+          {
+            "id": "W5",
+            "value": 20
+          }
+        ],
+        "issues": [
+          "DUPLICATE_MOD"
+        ],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": null,
+        "verdict": "REVIEW"
+      }
+    },
+    {
+      "id": "V09",
+      "title": "Batas bawah kategori tengah",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 55,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": []
+        },
+        "mods": [
+          {
+            "id": "W4",
+            "value": 11
+          },
+          {
+            "id": "W2",
+            "value": 10
+          }
+        ],
+        "issues": [],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": 25,
+        "verdict": "CAUTION",
+        "contributions": {
+          "W4": 10,
+          "W2": 15
+        }
+      }
+    },
+    {
+      "id": "V10",
+      "title": "Batas bawah kategori tinggi",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 10,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": []
+        },
+        "mods": [
+          {
+            "id": "W6",
+            "value": 32
+          },
+          {
+            "id": "W5",
+            "value": 20
+          },
+          {
+            "id": "W3",
+            "value": 25
+          }
+        ],
+        "issues": [],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": 55,
+        "verdict": "HIGH",
+        "contributions": {
+          "W6": 20,
+          "W5": 20,
+          "W3": 15
+        }
+      }
+    },
+    {
+      "id": "V11",
+      "title": "Batas maksimum skor, masukan sintetis",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 10,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": []
+        },
+        "mods": [
+          {
+            "id": "W1",
+            "value": 8
+          },
+          {
+            "id": "W2",
+            "value": 20
+          },
+          {
+            "id": "W3",
+            "value": 36
+          },
+          {
+            "id": "W5",
+            "value": 22
+          }
+        ],
+        "issues": [],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": 100,
+        "verdict": "HIGH",
+        "contributions": {
+          "W1": 30,
+          "W2": 30,
+          "W3": 20,
+          "W5": 20,
+          "B1": 10,
+          "B2": 10
+        }
+      }
+    },
+    {
+      "id": "V12",
+      "title": "Flag build aktif",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 10,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": true,
+          "usesElementalDamage": true,
+          "avoid": []
+        },
+        "mods": [
+          {
+            "id": "W6",
+            "value": 30
+          },
+          {
+            "id": "W7",
+            "value": 25
+          },
+          {
+            "id": "W8",
+            "value": 35
+          }
+        ],
+        "issues": [],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": 50,
+        "verdict": "CAUTION",
+        "contributions": {
+          "W6": 20,
+          "W7": 15,
+          "W8": 15
+        }
+      }
+    },
+    {
+      "id": "V13",
+      "title": "Flag build berbeda",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 10,
+              "cap": 75
+            }
+          },
+          "usesArmour": false,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": []
+        },
+        "mods": [
+          {
+            "id": "W6",
+            "value": 30
+          },
+          {
+            "id": "W7",
+            "value": 25
+          },
+          {
+            "id": "W8",
+            "value": 35
+          }
+        ],
+        "issues": [],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": 5,
+        "verdict": "LOW",
+        "contributions": {
+          "W6": 5,
+          "W7": 0,
+          "W8": 0
+        }
+      }
+    },
+    {
+      "id": "V14",
+      "title": "Paket belum diverifikasi",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 10,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": []
+        },
+        "mods": [
+          {
+            "id": "W1",
+            "value": 8
+          }
+        ],
+        "issues": [
+          "PATCH_MISMATCH"
+        ],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": null,
+        "verdict": "REVIEW"
+      }
+    },
+    {
+      "id": "V15",
+      "title": "Tidak ada mod yang bisa dinilai",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 10,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": []
+        },
+        "mods": [],
+        "issues": [
+          "NO_MODS"
+        ],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": null,
+        "verdict": "REVIEW"
+      }
+    },
+    {
+      "id": "V16",
+      "title": "Total di bawah maksimum baru",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 60,
+              "cap": 75
+            },
+            "cold": {
+              "total": 60,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 60,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": []
+        },
+        "mods": [
+          {
+            "id": "W1",
+            "value": 8
+          }
+        ],
+        "issues": [],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": 0,
+        "verdict": "LOW",
+        "contributions": {
+          "W1": 0
+        },
+        "fire": {
+          "before": 400,
+          "after": 400,
+          "deltaPct": 0
+        }
+      }
+    },
+    {
+      "id": "V17",
+      "title": "Skor W1 ditentukan oleh selisih relatif terbesar",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 10,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": []
+        },
+        "mods": [
+          {
+            "id": "W1",
+            "value": 4
+          }
+        ],
+        "issues": [],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": 15,
+        "verdict": "LOW",
+        "contributions": {
+          "W1": 15
+        },
+        "fire": {
+          "before": 250,
+          "after": 290,
+          "deltaPct": 16
+        }
+      }
+    },
+    {
+      "id": "V18",
+      "title": "Batas chaos tepat 30 dan recovery tepat 30",
+      "input": {
+        "profile": {
+          "id": "demo",
+          "revision": 1,
+          "modelSupported": true,
+          "name": "Duelist demo",
+          "life": 3200,
+          "energyShield": 0,
+          "armour": 8500,
+          "res": {
+            "fire": {
+              "total": 75,
+              "cap": 75
+            },
+            "cold": {
+              "total": 70,
+              "cap": 75
+            },
+            "lightning": {
+              "total": 60,
+              "cap": 75
+            },
+            "chaos": {
+              "total": 30,
+              "cap": 75
+            }
+          },
+          "usesArmour": true,
+          "needsCooldown": false,
+          "usesElementalDamage": false,
+          "avoid": []
+        },
+        "mods": [
+          {
+            "id": "W2",
+            "value": 15
+          },
+          {
+            "id": "W3",
+            "value": 30
+          }
+        ],
+        "issues": [],
+        "ruleVersion": "0.1-demo"
+      },
+      "expected": {
+        "score": 45,
+        "verdict": "CAUTION",
+        "contributions": {
+          "W2": 15,
+          "W3": 20,
+          "B2": 10
+        }
+      }
+    }
+  ],
+  "classification": [
+    {
+      "raw": 24,
+      "score": 24,
+      "verdict": "LOW"
+    },
+    {
+      "raw": 25,
+      "score": 25,
+      "verdict": "CAUTION"
+    },
+    {
+      "raw": 54,
+      "score": 54,
+      "verdict": "CAUTION"
+    },
+    {
+      "raw": 55,
+      "score": 55,
+      "verdict": "HIGH"
+    },
+    {
+      "raw": 120,
+      "score": 100,
+      "verdict": "HIGH"
+    }
+  ]
+}

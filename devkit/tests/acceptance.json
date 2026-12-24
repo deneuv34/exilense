@@ -1,0 +1,321 @@
+{
+  "version": "0.1",
+  "cases": [
+    {
+      "id": "QA-01",
+      "group": "A",
+      "scenario": "Buka aplikasi, tunggu 10 menit, ubah clipboard 20 kali.",
+      "expected": "Tanpa tindakan manual, jumlah baca clipboard, akses layar dan input ke game semuanya nol.",
+      "tickets": [
+        "EX-01",
+        "EX-11",
+        "EX-14"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-02",
+      "group": "A",
+      "scenario": "Aktifkan hotkey lalu tahan tombol 3 detik. Lepas dan tekan lagi.",
+      "expected": "Maksimal satu baca per penekanan fisik yang diterima. Key repeat dan pelepasan tidak memicu pembacaan.",
+      "tickets": [
+        "EX-01",
+        "EX-11",
+        "EX-14"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-03",
+      "group": "A",
+      "scenario": "Kunci clipboard, picu hotkey. Cabut izin, coba lagi.",
+      "expected": "Gagal sekali tanpa retry. Setelah dinonaktifkan, tidak ada baca. Tidak ada isi clipboard pada pesan atau log.",
+      "tickets": [
+        "EX-01",
+        "EX-11",
+        "EX-14"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-04",
+      "group": "A",
+      "scenario": "Kirim permintaan baca dari UI tanpa hotkey. Ubah waktu sistem dan berkas lokal.",
+      "expected": "Tidak ada perintah IPC untuk baca bebas, tidak ada trigger tidak langsung dan tidak ada aksi ke game.",
+      "tickets": [
+        "EX-01",
+        "EX-11",
+        "EX-14"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-05",
+      "group": "A",
+      "scenario": "Konflik shortcut atau dua analisis bersamaan. Tempel di kolom aplikasi.",
+      "expected": "Konflik mematikan shortcut, mode tempel tetap bekerja. Permintaan saat sibuk ditolak tanpa antrean atau pembacaan lagi.",
+      "tickets": [
+        "EX-03",
+        "EX-08",
+        "EX-11",
+        "EX-16"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-06",
+      "group": "A",
+      "scenario": "Uji profil tanpa nama, angka kosong, NaN, persen di luar batas dan nilai nol yang valid.",
+      "expected": "Bidang salah ditandai. Nol berbeda dari kosong. Profil tidak sah tidak dapat diaktifkan.",
+      "tickets": [
+        "EX-04",
+        "EX-05"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-07",
+      "group": "A",
+      "scenario": "Simpan dua profil, ganti profil saat analisis berjalan, lalu buka ulang aplikasi.",
+      "expected": "Respons lama dibuang dan profil aktif terakhir dipulihkan. Tidak ada hasil sebelumnya yang tampil.",
+      "tickets": [
+        "EX-05",
+        "EX-10"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-08",
+      "group": "A",
+      "scenario": "Isi Fire 95/75, Cold 62/75 dan Chaos -10/75.",
+      "expected": "Fire memiliki cadangan 20 poin, Cold kurang 13 dan Chaos kurang 85. Angka negatif dipertahankan.",
+      "tickets": [
+        "EX-05",
+        "EX-17"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-09",
+      "group": "B",
+      "scenario": "Tempel item non-Waystone, dua item, tier tidak didukung, bahasa lain atau teks lebih dari 16 KiB.",
+      "expected": "Tolak dengan kategori kesalahan yang tepat. Jangan memberi nilai atau menampilkan ulang data non-item.",
+      "tickets": [
+        "EX-02",
+        "EX-04",
+        "EX-06",
+        "EX-15"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-10",
+      "group": "B",
+      "scenario": "Salin satu item dengan LF, CRLF, spasi ganda dan urutan mod berbeda.",
+      "expected": "ID dan nilai sama pada semua variasi. Posisi sumber mengikuti input. Skor dan urutan alasan tetap.",
+      "tickets": [
+        "EX-02",
+        "EX-04",
+        "EX-06",
+        "EX-09",
+        "EX-15"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-11",
+      "group": "B",
+      "scenario": "Pakai mod ganda, baris asing, angka di luar domain, item tak teridentifikasi atau versi paket tidak cocok.",
+      "expected": "Status REVIEW. Tampilkan alasan yang dikenali, tanpa skor atau rekomendasi lanjut. Baris asing tidak dibuang diam-diam.",
+      "tickets": [
+        "EX-02",
+        "EX-06",
+        "EX-13",
+        "EX-15"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-12",
+      "group": "B",
+      "scenario": "Uji header tanpa mod, teks terpotong yang terdeteksi, mod berawalan minus dan dua pola yang ambigu.",
+      "expected": "Kasus tidak lengkap menjadi REVIEW. W1 menyimpan besar pengurangan positif. Tidak ada pencocokan parsial.",
+      "tickets": [
+        "EX-02",
+        "EX-04",
+        "EX-06",
+        "EX-08",
+        "EX-13",
+        "EX-15"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-13",
+      "group": "B",
+      "scenario": "Untuk W1 sebesar 8, bandingkan Fire 75/75, 70/75 dan 60/75 pada hit 1.000.",
+      "expected": "Kerusakan akhir 330, 330 dan 400. Perubahan relatif +32%, +10% dan 0%.",
+      "tickets": [
+        "EX-05",
+        "EX-07",
+        "EX-09",
+        "EX-15"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-14",
+      "group": "B",
+      "scenario": "Uji skor mentah 24, 25, 54, 55 dan 120 melalui fungsi klasifikasi.",
+      "expected": "Hasil LOW, CAUTION, CAUTION, HIGH dan HIGH. Skor terakhir dibatasi ke 100.",
+      "tickets": [
+        "EX-04",
+        "EX-07",
+        "EX-09",
+        "EX-15"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-15",
+      "group": "B",
+      "scenario": "Jalankan kombinasi W1+W5 dan W2+W3. Ulang dengan flag profil berbeda.",
+      "expected": "Setiap bonus muncul tepat sekali. Perubahan profil mengubah kontribusi yang relevan. Tidak ada bonus dari mod duplikat.",
+      "tickets": [
+        "EX-07",
+        "EX-09",
+        "EX-15"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-16",
+      "group": "B",
+      "scenario": "Tandai W8 untuk dihindari. Tambahkan mod asing pada pengujian kedua.",
+      "expected": "Data lengkap menghasilkan AVOID. Dengan mod asing, REVIEW menang dan peringatan preferensi tetap ditampilkan.",
+      "tickets": [
+        "EX-07",
+        "EX-09",
+        "EX-15"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-17",
+      "group": "B",
+      "scenario": "Bandingkan hasil HIGH dengan REVIEW, buka detail lalu ubah profil.",
+      "expected": "Label, alasan, jumlah mod dan versi terlihat. Detail memperlihatkan kontribusi. Perubahan profil membersihkan hasil.",
+      "tickets": [
+        "EX-03",
+        "EX-08",
+        "EX-12",
+        "EX-16",
+        "EX-17"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-18",
+      "group": "C",
+      "scenario": "Uji game borderless, layar penuh eksklusif, monitor dilepas dan respons terlambat.",
+      "expected": "Panel pasif tidak mengambil fokus. Jika tidak kompatibel, gunakan jendela. Hasil lama tidak menimpa hasil baru.",
+      "tickets": [
+        "EX-03",
+        "EX-08",
+        "EX-12",
+        "EX-13",
+        "EX-16"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-19",
+      "group": "C",
+      "scenario": "Gunakan teks penanda unik. Periksa DB, log dan berkas diagnostik setelah tutup, hapus profil dan reset.",
+      "expected": "Tidak ada penanda mentah. Tidak ada data turunan profil terhapus yang bisa diakses dari aplikasi.",
+      "tickets": [
+        "EX-10",
+        "EX-13",
+        "EX-14",
+        "EX-18"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-20",
+      "group": "C",
+      "scenario": "Simulasikan migrasi gagal, direktori read-only dan versi DB lebih baru.",
+      "expected": "Tidak menimpa DB. Mode sementara berlabel jelas. Pemulihan memakai cadangan yang sesuai versi.",
+      "tickets": [
+        "EX-10",
+        "EX-13",
+        "EX-18"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-21",
+      "group": "C",
+      "scenario": "Pantau proses aplikasi saat offline dan jaringan aktif. Tinjau build, izin dan halaman Tentang.",
+      "expected": "Nol permintaan keluar dari fitur MVP, akses ke file game dan input ke game. Pemberitahuan independensi terlihat.",
+      "tickets": [
+        "EX-14",
+        "EX-18"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-22",
+      "group": "C",
+      "scenario": "Bandingkan 20 sampel terkunci dengan anotasi independen serta kasus rusak buatan.",
+      "expected": "Semua baris terhitung, semua nilai yang didukung tepat, nol hasil LOW pada kasus tidak lengkap. Laporkan proporsi hasil lengkap.",
+      "tickets": [
+        "EX-02",
+        "EX-15",
+        "EX-17"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-23",
+      "group": "C",
+      "scenario": "Gunakan keyboard, skala 100/125/150%, 1080p dan 1440p serta tema monokrom.",
+      "expected": "Label terbaca tanpa warna, kontras teks minimal 4,5 banding 1, tidak ada teks atau kontrol terpotong.",
+      "tickets": [
+        "EX-12",
+        "EX-16"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-24",
+      "group": "C",
+      "scenario": "Ulangi 100 analisis hangat per jalur aktif. Ukur idle 10 menit.",
+      "expected": "Catat p50/p95, CPU dan memori. Bandingkan dengan target N01 dan dokumentasikan perangkat serta versi.",
+      "tickets": [
+        "EX-16"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-25",
+      "group": "C",
+      "scenario": "Dua sesi, masing-masing 10 keputusan, dengan pengguna sasaran.",
+      "expected": "Minimal 18 dari 20 keputusan dapat dijelaskan dengan benar. Median waktu dari salin ke keputusan maksimal 5 detik.",
+      "tickets": [
+        "EX-17"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "QA-26",
+      "group": "C",
+      "scenario": "Pasang rilis baru, uji pemutakhiran, kembali ke versi lama dan lakukan uji singkat offline.",
+      "expected": "Profil acuan pulih, izin hotkey harus disetujui ulang setelah pemulihan, mode tempel dan tiga hasil contoh berfungsi.",
+      "tickets": [
+        "EX-18"
+      ],
+      "status": "not_run"
+    }
+  ]
+}
