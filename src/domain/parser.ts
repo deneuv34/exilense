@@ -22,7 +22,7 @@ const SEPARATOR_REGEX = /^-{3,}$/;
 
 const ADVANCED_FORMAT_PATTERNS: RegExp[] = [
   /^\{\s*(?:Prefix|Suffix)\s+Modifier\b/i,
-  /\((?:implicit|crafted|fractured|enchant|synthesised|scourge)\)/i
+  /\((?:implicit|enchant|fractured|desecrated)\)/i
 ];
 
 const LOCALIZED_HEADER_PATTERNS: RegExp[] = [

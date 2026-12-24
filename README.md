@@ -9,7 +9,7 @@ ExiLense is an independent project not affiliated with or endorsed by Grinding G
 - Application language: **English (EN)** (`32.5%`, `1,000` formatting)
 - Rule pack: `rules/poe2-0.1-demo.en.json` (`0.1-demo`, status `unverified_demo`)
 - Real Path of Exile 2 1.0.1 Waystone copies (EX-02) are **not yet collected**. Selecting `PoE 2 1.0.1 EN (Unverified)` routes analysis to `REVIEW` without a score.
-- Scope: **Path of Exile 2 Waystones only**. Path of Exile 1 `Item Class: Maps` copies are rejected as `NOT_WAYSTONE`.
+- Scope: **Path of Exile 2 Waystones only** (Magic or Rare identified Waystones).
 - Primary play target: **Windows 11 x64** borderless fullscreen
 - Development host verified on: **macOS arm64** (domain tests, UI tests, Vite build, Rust tests, macOS desktop build)
 
