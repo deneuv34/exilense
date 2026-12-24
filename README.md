@@ -9,6 +9,7 @@ ExiLense is an independent project not affiliated with or endorsed by Grinding G
 - Application language: **English (EN)** (`32.5%`, `1,000` formatting)
 - Rule pack: `rules/poe2-0.1-demo.en.json` (`0.1-demo`, status `unverified_demo`)
 - Real Path of Exile 2 1.0.1 Waystone copies (EX-02) are **not yet collected**. Selecting `PoE 2 1.0.1 EN (Unverified)` routes analysis to `REVIEW` without a score.
+- Scope: **Path of Exile 2 Waystones only**. Path of Exile 1 `Item Class: Maps` copies are rejected as `NOT_WAYSTONE`.
 - Primary play target: **Windows 11 x64** borderless fullscreen
 - Development host verified on: **macOS arm64** (domain tests, UI tests, Vite build, Rust tests, macOS desktop build)
 
@@ -59,7 +60,9 @@ bun run tauri build
    - Enable hotkey via session consent in Settings; confirm hold/repeat reads clipboard once, conflict disables hotkey, and Paste mode still works (`QA-01..QA-05`).
    - Check 1080p and 1440p at 100%, 125%, and 150% DPI scaling (`QA-23`).
    - Measure 100 warm analyses and 10-minute idle CPU/RAM against `N01` (`QA-24`).
-5. Push to GitHub to run `.github/workflows/windows-build.yml` for automated MSI/NSIS builds.
+5. GitHub Actions pipelines:
+   - `.github/workflows/ci.yml` runs on `push` to `main`, `pull_request`, and manual dispatch on `windows-latest` (typecheck, Vitest, Vite build, Rust unit tests, Windows compile, and G02-G04 compliance audit).
+   - `.github/workflows/release.yml` builds Windows x64 MSI, NSIS `.exe`, portable `ExiLense-windows-x64-portable.zip`, optional unsigned macOS arm64 `.dmg`, and `SHA256SUMS.txt`. Push a `v*` tag (for example `git tag v0.1.0-alpha.1 && git push origin v0.1.0-alpha.1`) to build and create a Draft GitHub Release, or trigger `workflow_dispatch` with `publish_release=false` for artifact-only builds.
 
 ## Collecting real Waystone samples (EX-02)
 

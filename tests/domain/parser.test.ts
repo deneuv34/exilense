@@ -29,6 +29,12 @@ describe("Waystone EN parser (QA-09, QA-10, QA-11, QA-12)", () => {
     ).toMatchObject({ ok: false, code: "NOT_WAYSTONE" });
     expect(
       parseWaystoneText(
+        "Item Class: Maps\nRarity: Rare\nStrand Map\n--------\nMap Tier: 16",
+        DEMO_RULE_PACK
+      )
+    ).toMatchObject({ ok: false, code: "NOT_WAYSTONE" });
+    expect(
+      parseWaystoneText(
         "Item Class: Waystones\nRarity: Rare\nItem Class: Waystones\nRarity: Magic",
         DEMO_RULE_PACK
       )

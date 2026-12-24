@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-ci:
+    name: Windows x64 Verify
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install JS dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck frontend and domain
+        run: bun run typecheck
+
+      - name: Run Vitest suite
+        run: bun run test
+
+      - name: Build frontend bundles
+        run: bun run build
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Compile Windows Rust binary
+        run: cargo build --manifest-path src-tauri/Cargo.toml
+
+      - name: Audit GGG compliance boundaries (G02-G04)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $targets = @(
+            'src',
+            'src-tauri/src',
+            'src-tauri/capabilities',
+            'src-tauri/tauri.conf.json'
+          )
+          $files = foreach ($t in $targets) {
+            if (Test-Path $t -PathType Container) {
+              Get-ChildItem -Path $t -Recurse -File
+            } elseif (Test-Path $t -PathType Leaf) {
+              Get-Item $t
+            }
+          }
+          $pattern = 'read_clipboard|plugin-clipboard|plugin-shell|SendInput|keybd_event'
+          $hits = $files | Select-String -Pattern $pattern
+          if ($hits) {
+            Write-Error "Forbidden API reference detected:`n$($hits | Out-String)"
+            exit 1
+          }
+          Write-Host "Compliance audit passed: 0 forbidden API references."

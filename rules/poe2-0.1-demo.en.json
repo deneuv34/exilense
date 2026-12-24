@@ -19,8 +19,7 @@
     "^Corrupted$",
     "^Mirrored$",
     "^Note:.*$",
-    "^Can be used in a Map Device.*$",
-    "^Travel to this Map by using it in a personal Map Device\\..*$"
+    "^Can be used in a Map Device.*$"
   ],
   "patterns": [
     {
