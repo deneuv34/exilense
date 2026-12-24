@@ -20,10 +20,14 @@ interface NormalizedLine {
 
 const SEPARATOR_REGEX = /^-{3,}$/;
 
-const ADVANCED_FORMAT_PATTERNS: RegExp[] = [
-  /^\{\s*(?:Prefix|Suffix)\s+Modifier\b/i,
-  /\((?:implicit|enchant|fractured|desecrated)\)/i
-];
+const ADVANCED_MOD_HEADER_REGEX =
+  /^\{\s*(?:(?:[A-Za-z-]+\s+)*Modifier|Enchantment)\b[^}]*\}$/i;
+
+const ADVANCED_ROLL_RANGE_REGEX =
+  /([+-]?\d+(?:\.\d+)?)\(\s*[+-]?\d+(?:\.\d+)?(?:\s*-\s*[+-]?\d+(?:\.\d+)?)?\s*\)/g;
+
+const TRAILING_MOD_TAG_REGEX =
+  /(?:\s*\((?:implicit|enchant|fractured|desecrated|crafted|mutated|unscalable)\))+$/i;
 
 const LOCALIZED_HEADER_PATTERNS: RegExp[] = [
   /^(?:Gegenstandsklasse|Seltenheit|Wegstein-Stufe):/i,
@@ -46,6 +50,15 @@ function normalizeLineText(line: string): string {
     .replace(/[\u2212\u2013\u2014]/g, "-")
     .replace(/[ \t]+/g, " ")
     .trim();
+}
+
+function normalizeModifierLine(text: string): string {
+  const stripped = text
+    .replace(TRAILING_MOD_TAG_REGEX, "")
+    .replace(ADVANCED_ROLL_RANGE_REGEX, "$1")
+    .replace(/[ \t]+/g, " ")
+    .trim();
+  return stripped.length > 0 ? stripped : text;
 }
 
 function splitSections(lines: NormalizedLine[]): NormalizedLine[][] {
@@ -110,18 +123,8 @@ export function parseWaystoneText(rawText: string, pack: RulePack): ParseResult 
     return reject(
       "EMPTY",
       "Input is empty.",
-      "Hover over a Waystone in Path of Exile 2, press Ctrl+C, then paste it into the input box."
+      "Hover over a Waystone in Path of Exile 2, press Ctrl+C or Ctrl+Alt+C, then paste it into the input box."
     );
-  }
-
-  for (const line of nonEmptyLines) {
-    if (ADVANCED_FORMAT_PATTERNS.some((pattern) => pattern.test(line.text))) {
-      return reject(
-        "UNSUPPORTED_FORMAT",
-        "Advanced modifier format is not supported in MVP v0.1.",
-        "Use normal Ctrl+C (not Ctrl+Alt+C) on the Waystone."
-      );
-    }
   }
 
   const itemClassLines = nonEmptyLines.filter((line) => /^Item Class:/i.test(line.text));
@@ -204,11 +207,6 @@ export function parseWaystoneText(rawText: string, pack: RulePack): ParseResult 
     compiled: new RegExp(pattern.regex)
   }));
 
-  const bodyLines = sections
-    .slice(1)
-    .flat()
-    .filter((line) => line.text.length > 0);
-
   if (sections.length === 1) {
     issues.add("TRUNCATED");
   }
@@ -218,98 +216,135 @@ export function parseWaystoneText(rawText: string, pack: RulePack): ParseResult 
     issues.add("TRUNCATED");
   }
 
-  for (const line of bodyLines) {
-    if (line.text === "Unidentified") {
-      issues.add("UNIDENTIFIED");
-      recognizedMetadataCount += 1;
-      continue;
-    }
+  for (const section of sections.slice(1)) {
+    const sectionLines = section.filter((line) => line.text.length > 0);
+    let pendingAdvancedModHeader = false;
 
-    if (line.text === "..." || line.text === "\u2026") {
-      issues.add("TRUNCATED");
-      totalCandidateLines += 1;
-      lineRefs.push({ lineNumber: line.sourceLine, code: "UNKNOWN_MOD" });
-      continue;
-    }
-
-    const danglingTier = /^Waystone Tier:\s*$/i.test(line.text);
-    if (danglingTier) {
-      issues.add("TRUNCATED");
-      recognizedMetadataCount += 1;
-      continue;
-    }
-
-    const tierMatch = /^Waystone Tier:\s*(\d+)$/.exec(line.text);
-    if (tierMatch && tierMatch[1] !== undefined) {
-      const parsedTier = Number(tierMatch[1]);
-      if (!pack.supportedTiers.includes(parsedTier)) {
-        return reject(
-          "UNSUPPORTED_TIER",
-          `Waystone Tier ${parsedTier} is outside the active rule pack range.`,
-          "Check the active rule pack or use a supported tier."
-        );
+    for (const line of sectionLines) {
+      if (line.text === "Unidentified") {
+        if (pendingAdvancedModHeader) {
+          issues.add("TRUNCATED");
+          pendingAdvancedModHeader = false;
+        }
+        issues.add("UNIDENTIFIED");
+        recognizedMetadataCount += 1;
+        continue;
       }
-      tier = parsedTier;
-      recognizedMetadataCount += 1;
-      continue;
-    }
 
-    if (metadataRegexes.some((regex) => regex.test(line.text))) {
-      recognizedMetadataCount += 1;
-      continue;
-    }
+      if (line.text === "..." || line.text === "\u2026") {
+        pendingAdvancedModHeader = false;
+        issues.add("TRUNCATED");
+        totalCandidateLines += 1;
+        lineRefs.push({ lineNumber: line.sourceLine, code: "UNKNOWN_MOD" });
+        continue;
+      }
 
-    totalCandidateLines += 1;
-    const matches: Array<{ id: ModId; value: number }> = [];
-    for (const pattern of compiledPatterns) {
-      const match = pattern.compiled.exec(line.text);
-      if (match) {
-        const value = extractModValue(match, pattern.signMode);
-        if (value !== null) {
-          matches.push({ id: pattern.id, value });
+      const danglingTier = /^Waystone Tier:\s*$/i.test(line.text);
+      if (danglingTier) {
+        if (pendingAdvancedModHeader) {
+          issues.add("TRUNCATED");
+          pendingAdvancedModHeader = false;
+        }
+        issues.add("TRUNCATED");
+        recognizedMetadataCount += 1;
+        continue;
+      }
+
+      const tierMatch = /^Waystone Tier:\s*(\d+)$/.exec(line.text);
+      if (tierMatch && tierMatch[1] !== undefined) {
+        if (pendingAdvancedModHeader) {
+          issues.add("TRUNCATED");
+          pendingAdvancedModHeader = false;
+        }
+        const parsedTier = Number(tierMatch[1]);
+        if (!pack.supportedTiers.includes(parsedTier)) {
+          return reject(
+            "UNSUPPORTED_TIER",
+            `Waystone Tier ${parsedTier} is outside the active rule pack range.`,
+            "Check the active rule pack or use a supported tier."
+          );
+        }
+        tier = parsedTier;
+        recognizedMetadataCount += 1;
+        continue;
+      }
+
+      if (ADVANCED_MOD_HEADER_REGEX.test(line.text)) {
+        if (pendingAdvancedModHeader) {
+          issues.add("TRUNCATED");
+        }
+        pendingAdvancedModHeader = true;
+        recognizedMetadataCount += 1;
+        continue;
+      }
+
+      if (metadataRegexes.some((regex) => regex.test(line.text))) {
+        if (pendingAdvancedModHeader) {
+          issues.add("TRUNCATED");
+          pendingAdvancedModHeader = false;
+        }
+        recognizedMetadataCount += 1;
+        continue;
+      }
+
+      pendingAdvancedModHeader = false;
+      totalCandidateLines += 1;
+      const candidateText = normalizeModifierLine(line.text);
+      const matches: Array<{ id: ModId; value: number }> = [];
+      for (const pattern of compiledPatterns) {
+        const match = pattern.compiled.exec(candidateText);
+        if (match) {
+          const value = extractModValue(match, pattern.signMode);
+          if (value !== null) {
+            matches.push({ id: pattern.id, value });
+          }
         }
       }
-    }
 
-    if (matches.length === 0) {
-      issues.add("UNKNOWN_MOD");
-      lineRefs.push({ lineNumber: line.sourceLine, code: "UNKNOWN_MOD" });
-      continue;
-    }
+      if (matches.length === 0) {
+        issues.add("UNKNOWN_MOD");
+        lineRefs.push({ lineNumber: line.sourceLine, code: "UNKNOWN_MOD" });
+        continue;
+      }
 
-    if (matches.length > 1) {
-      issues.add("AMBIGUOUS_MOD");
-      lineRefs.push({ lineNumber: line.sourceLine, code: "AMBIGUOUS_MOD" });
-      continue;
-    }
+      if (matches.length > 1) {
+        issues.add("AMBIGUOUS_MOD");
+        lineRefs.push({ lineNumber: line.sourceLine, code: "AMBIGUOUS_MOD" });
+        continue;
+      }
 
-    const matched = matches[0]!;
-    const domain = pack.valueDomains[matched.id];
-    if (matched.value < domain.min || matched.value > domain.max) {
-      issues.add("OUT_OF_DOMAIN_VALUE");
-      lineRefs.push({
-        lineNumber: line.sourceLine,
-        code: "OUT_OF_DOMAIN_VALUE",
-        modId: matched.id
+      const matched = matches[0]!;
+      const domain = pack.valueDomains[matched.id];
+      if (matched.value < domain.min || matched.value > domain.max) {
+        issues.add("OUT_OF_DOMAIN_VALUE");
+        lineRefs.push({
+          lineNumber: line.sourceLine,
+          code: "OUT_OF_DOMAIN_VALUE",
+          modId: matched.id
+        });
+      }
+
+      if (seenModIds.has(matched.id)) {
+        issues.add("DUPLICATE_MOD");
+        lineRefs.push({
+          lineNumber: line.sourceLine,
+          code: "DUPLICATE_MOD",
+          modId: matched.id
+        });
+      } else {
+        seenModIds.add(matched.id);
+      }
+
+      mods.push({
+        id: matched.id,
+        value: matched.value,
+        sourceLine: line.sourceLine
       });
     }
 
-    if (seenModIds.has(matched.id)) {
-      issues.add("DUPLICATE_MOD");
-      lineRefs.push({
-        lineNumber: line.sourceLine,
-        code: "DUPLICATE_MOD",
-        modId: matched.id
-      });
-    } else {
-      seenModIds.add(matched.id);
+    if (pendingAdvancedModHeader) {
+      issues.add("TRUNCATED");
     }
-
-    mods.push({
-      id: matched.id,
-      value: matched.value,
-      sourceLine: line.sourceLine
-    });
   }
 
   if (totalCandidateLines === 0) {
