@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/deneuv34/exilense/compare/exilense-v0.1.1...exilense-v0.1.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **parser:** support PoE 2 advanced modifier format and inline tags ([4cd3e37](https://github.com/deneuv34/exilense/commit/4cd3e37b752807ebeb18052f54fb1450cddce517))
+* **parser:** support PoE 2 advanced modifier format in parseWaystoneText ([81a7d50](https://github.com/deneuv34/exilense/commit/81a7d5028ba6b4fbc03bc819d62edaede9d5f5f2))
+
 ## [0.1.1](https://github.com/deneuv34/exilense/compare/exilense-v0.1.0...exilense-v0.1.1) (2026-12-24)
 
 
