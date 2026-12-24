@@ -1,0 +1,135 @@
+html,
+body.overlay-body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.overlay-root {
+  width: 400px;
+  padding: 8px;
+  pointer-events: none;
+}
+
+.overlay-card {
+  width: 100%;
+  background: rgba(15, 22, 25, 0.96);
+  color: #eef4f5;
+  border: 2px solid #2f434a;
+  border-radius: 10px;
+  padding: 12px 14px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.overlay-card.verdict-HIGH,
+.overlay-card.verdict-ERROR {
+  border-color: #ff9a9a;
+}
+
+.overlay-card.verdict-CAUTION {
+  border-color: #ffd27d;
+}
+
+.overlay-card.verdict-LOW {
+  border-color: #8fe3b6;
+}
+
+.overlay-card.verdict-REVIEW {
+  border-color: #b8d3ff;
+}
+
+.overlay-card.verdict-AVOID {
+  border-color: #ffb4d6;
+}
+
+.overlay-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.overlay-verdict {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.overlay-score {
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.overlay-meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #c7d6db;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.overlay-pill {
+  border: 1px solid #ffd27d;
+  color: #ffd27d;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.overlay-reasons {
+  margin: 8px 0 0;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #eef4f5;
+}
+
+.overlay-reasons li {
+  margin-bottom: 2px;
+}
+
+.overlay-footer {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #b6c8cd;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.overlay-timer {
+  margin-top: 8px;
+  height: 3px;
+  width: 100%;
+  background: #233339;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.overlay-timer-bar {
+  height: 100%;
+  width: 100%;
+  background: #66d2b6;
+  transform-origin: left center;
+  animation-name: shrink;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes shrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
