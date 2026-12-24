@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "overlay-capability",
+  "description": "Passive overlay window may only listen for structured summary events. No clipboard, DB, filesystem, or raw item text access.",
+  "windows": ["overlay"],
+  "permissions": [
+    "core:event:allow-listen"
+  ]
+}
