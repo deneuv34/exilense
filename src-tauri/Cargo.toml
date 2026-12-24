@@ -1,6 +1,6 @@
 [package]
 name = "exilense"
-version = "0.1.0"
+version = "0.1.1"
 description = "Independent local Path of Exile 2 Waystone Risk Analyzer and Defence Analyzer overlay."
 authors = ["ExiLense Contributors"]
 edition = "2021"
