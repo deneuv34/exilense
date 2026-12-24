@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "ruleVersion": "0.1-demo",
+  "patch": "0.1-demo",
+  "locale": "en",
+  "status": "unverified_demo",
+  "sourceNote": "Synthetic English demo rule pack based on ExiLense spec sections 07-09. Not verified against live Path of Exile 2 client Waystone copies (EX-02 pending).",
+  "supportedRarities": ["Magic", "Rare"],
+  "supportedTiers": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+  "metadataPatterns": [
+    "^Waystone Tier:\\s*\\d+$",
+    "^Waystone Drop Chance:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
+    "^Item Rarity:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
+    "^Item Quantity:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
+    "^Monster Pack Size:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
+    "^Revives Available:\\s*\\d+$",
+    "^Quality:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
+    "^Item Level:\\s*\\d+$",
+    "^Corrupted$",
+    "^Mirrored$",
+    "^Note:.*$",
+    "^Can be used in a Map Device.*$",
+    "^Travel to this Map by using it in a personal Map Device\\..*$"
+  ],
+  "patterns": [
+    {
+      "id": "W1",
+      "label": "Reduced maximum player resistances",
+      "regex": "^-(\\d+)% maximum Player Resistances$",
+      "signMode": "negative_magnitude"
+    },
+    {
+      "id": "W2",
+      "label": "Monsters deal extra Chaos damage",
+      "regex": "^Monsters deal (\\d+)% of Damage as Extra Chaos$",
+      "signMode": "positive"
+    },
+    {
+      "id": "W3",
+      "label": "Less Life and Energy Shield recovery rate",
+      "regex": "^Players have (\\d+)% less Recovery Rate of Life and Energy Shield$",
+      "signMode": "positive"
+    },
+    {
+      "id": "W4",
+      "label": "Increased monster attack, cast, and movement speed",
+      "regex": "^Monsters have (\\d+)% increased Attack, Cast, and Movement Speed$",
+      "signMode": "positive"
+    },
+    {
+      "id": "W5",
+      "label": "Increased monster damage",
+      "regex": "^(\\d+)% increased Monster Damage$",
+      "signMode": "positive"
+    },
+    {
+      "id": "W6",
+      "label": "Monsters break Armour",
+      "regex": "^Monsters break Armour equal to (\\d+)% of Physical Damage dealt$",
+      "signMode": "positive"
+    },
+    {
+      "id": "W7",
+      "label": "Less cooldown recovery rate",
+      "regex": "^Players have (\\d+)% less Cooldown Recovery Rate$",
+      "signMode": "positive"
+    },
+    {
+      "id": "W8",
+      "label": "Increased monster elemental resistances",
+      "regex": "^\\+(\\d+)% Monster Elemental Resistances$",
+      "signMode": "positive"
+    }
+  ],
+  "valueDomains": {
+    "W1": { "min": 1, "max": 30 },
+    "W2": { "min": 1, "max": 100 },
+    "W3": { "min": 1, "max": 90 },
+    "W4": { "min": 1, "max": 100 },
+    "W5": { "min": 1, "max": 200 },
+    "W6": { "min": 1, "max": 200 },
+    "W7": { "min": 1, "max": 90 },
+    "W8": { "min": 1, "max": 100 }
+  },
+  "thresholds": {
+    "w1DeltaPctHigh": 25,
+    "w2ChaosEffectiveLow": 30,
+    "w3RecoveryHigh": 30,
+    "w4SpeedHigh": 12,
+    "w5DamageHigh": 20,
+    "cautionMinScore": 25,
+    "highMinScore": 55,
+    "maxScore": 100
+  },
+  "weights": {
+    "W1": { "high": 30, "low": 15, "none": 0 },
+    "W2": { "high": 30, "low": 15 },
+    "W3": { "high": 20, "low": 15 },
+    "W4": { "high": 15, "low": 10 },
+    "W5": { "high": 20, "low": 10 },
+    "W6": { "dependent": 20, "independent": 5 },
+    "W7": { "dependent": 15, "independent": 0 },
+    "W8": { "dependent": 15, "independent": 0 },
+    "B1": 10,
+    "B2": 10
+  }
+}
