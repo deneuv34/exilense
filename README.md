@@ -31,6 +31,7 @@ ExiLense is an independent project not affiliated with or endorsed by Grinding G
 - `src/main/`: React main window for profile management, Defence Analyzer, manual Paste analysis, detailed breakdowns, settings, and compliance notices.
 - `src/overlay/`: Passive click-through, non-focusable React overlay window (receives only whitelisted `OverlaySummary` events; zero clipboard, DB, filesystem, or raw item text access).
 - `src-tauri/`: Tauri 2 Rust backend with SQLite persistence (`rusqlite` bundled), backup/restore, ephemeral fallback for newer schemas or read-only directories, GGG-strict global hotkey controller, and Windows 11 Win32 passive overlay flags (`WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW`, `SW_SHOWNOACTIVATE`).
+- `backend/`: Standalone Rust (`axum` + Valkey) server for official GGG Path of Exile 2 OAuth 2.1 callback handling and rate-limit-aware caching, packaged with a production `Dockerfile` and Coolify-ready `docker-compose.yml` (kept completely separate from `src/` and `src-tauri/` so the desktop overlay remains strictly offline under G04). See [backend/README.md](backend/README.md).
 - `devkit/`: Unmodified copy of the ExiLense v0.1 specification, backlog, acceptance matrix, and synthetic risk vectors.
 
 ## Stack choice
