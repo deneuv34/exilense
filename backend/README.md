@@ -11,10 +11,11 @@ Standalone Rust (`axum` + `tokio`) backend service for official **Grinding Gear 
 * **Standby mode before GGG approval:** Boots cleanly without `POE_CLIENT_ID` / `POE_CLIENT_SECRET`, serving live public pages (`/`, `/privacy`, `/healthz`, `/readyz`) on your HTTPS domain so GGG reviewers can inspect your callback host and privacy notice before issuing OAuth credentials.
 * **Official OAuth 2.1 Confidential Client contract:**
   * Rejects non-HTTPS, `localhost`, or raw IP `POE_REDIRECT_URI` values in `production` (matching GGG Confidential Client policy).
-  * Single-use CSRF `state` stored atomically in Valkey (`GETDEL`, 10-minute TTL) + PKCE `S256` (`POE_USE_PKCE=true`).
+  * Single-use CSRF `state` stored atomically in Valkey (`GETDEL`, 10-minute TTL), bound to the initiating browser via an `HttpOnly` transaction cookie (`exilense_session_oauth_tx`, preventing Login CSRF), plus PKCE `S256` (`POE_USE_PKCE=true`).
+  * Requires a uniquely resolved GGG account UUID (`sub` or `/profile` `uuid`) before creating a session so accounts can never collide in cache or singleflight keys.
   * Form-encoded `POST /oauth/token` (`authorization_code` + automatic `refresh_token`) and best-effort `POST /oauth/token/revoke` on logout.
   * Mandatory GGG `User-Agent` format: `OAuth {client_id}/{version} (contact: {contact_email})`.
-* **Encrypted sessions at rest:** GGG `access_token` and `refresh_token` are encrypted using **AES-256-GCM** before persisting to Valkey, and are never returned to browsers or logs.
+* **Encrypted sessions & browser-cache isolation:** GGG `access_token` and `refresh_token` are encrypted using **AES-256-GCM** before persisting to Valkey, and authenticated API responses emit `Cache-Control: private, no-store` with `Vary: Cookie, Authorization` (keeping all caching isolated server-side in Valkey so logout/account switching never serves stale cross-account data).
 
 ---
 

@@ -9,6 +9,9 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
+const OAUTH_TX_COOKIE_SUFFIX: &str = "_oauth_tx";
+const OAUTH_CALLBACK_PATH: &str = "/api/v1/auth/callback";
+
 #[derive(Debug, Deserialize)]
 pub struct LoginQuery {
     #[serde(default)]
@@ -48,7 +51,8 @@ pub struct LogoutResponse {
     pub logged_out: bool,
 }
 
-/// Initiates the official GGG OAuth 2.1 Authorization Code (+ optional PKCE S256) flow.
+/// Initiates the official GGG OAuth 2.1 Authorization Code (+ optional PKCE S256) flow,
+/// binding the CSRF `state` to the initiating browser via a short-lived `HttpOnly` cookie.
 pub async fn login(
     State(state): State<AppState>,
     Query(query): Query<LoginQuery>,
@@ -66,26 +70,35 @@ pub async fn login(
         (None, None)
     };
 
-    let csrf_state = state.sessions.create_oauth_state(verifier).await?;
+    let (csrf_state, browser_nonce) = state.sessions.create_oauth_state(verifier).await?;
     let authorize_url = state
         .poe
         .build_authorize_url(oauth, &csrf_state, challenge.as_deref())?;
 
-    if query.mode.as_deref() == Some("json") {
-        let mut resp = Json(LoginJsonResponse {
+    let tx_cookie = build_cookie(
+        &oauth_tx_cookie_name(&state.config.session_cookie_name),
+        &browser_nonce,
+        OAUTH_CALLBACK_PATH,
+        state.config.oauth_state_ttl_secs,
+        state.config.session_cookie_secure,
+    )?;
+
+    let mut resp = if query.mode.as_deref() == Some("json") {
+        Json(LoginJsonResponse {
             authorize_url,
             state: csrf_state,
             expires_in: state.config.oauth_state_ttl_secs,
         })
-        .into_response();
-        resp.headers_mut()
-            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-        return Ok(resp);
-    }
+        .into_response()
+    } else {
+        Redirect::temporary(&authorize_url).into_response()
+    };
 
-    let mut resp = Redirect::temporary(&authorize_url).into_response();
-    resp.headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    resp.headers_mut().append(header::SET_COOKIE, tx_cookie);
+    resp.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
     Ok(resp)
 }
 
@@ -102,6 +115,7 @@ pub async fn callback(
         .ok_or(AppError::OAuthNotConfigured)?;
 
     let wants_json = accepts_json(&headers);
+    let tx_cookie_name = oauth_tx_cookie_name(&state.config.session_cookie_name);
 
     if let Some(err_code) = query.error {
         let desc = query
@@ -111,16 +125,28 @@ pub async fn callback(
         if wants_json {
             return Err(AppError::BadRequest(format!("{err_code}: {desc}")));
         }
-        return Ok((
+        let clear_tx = build_cookie(
+            &tx_cookie_name,
+            "",
+            OAUTH_CALLBACK_PATH,
+            0,
+            state.config.session_cookie_secure,
+        )?;
+        let mut resp = (
             StatusCode::BAD_REQUEST,
-            [(header::CACHE_CONTROL, "no-store")],
             Html(render_callback_error_html(
                 &state.config.app_name,
                 &err_code,
                 &desc,
             )),
         )
-            .into_response());
+            .into_response();
+        resp.headers_mut().append(header::SET_COOKIE, clear_tx);
+        resp.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, no-store"),
+        );
+        return Ok(resp);
     }
 
     let code = query
@@ -141,28 +167,83 @@ pub async fn callback(
             AppError::BadRequest("missing required 'state' query parameter".to_string())
         })?;
 
-    // Single-use CSRF state consumption (prevents replay & CSRF attacks)
-    let state_record = state.sessions.consume_oauth_state(returned_state).await?;
+    // Verify initiating browser binding cookie before consuming state (blocks Login CSRF).
+    let browser_nonce = extract_cookie_value(&headers, &tx_cookie_name).ok_or_else(|| {
+        AppError::BadRequest(
+            "missing OAuth browser binding cookie; please restart sign-in from this browser"
+                .to_string(),
+        )
+    })?;
+
+    let state_record = state
+        .sessions
+        .consume_oauth_state(returned_state, &browser_nonce)
+        .await?;
 
     let token = state
         .poe
         .exchange_authorization_code(oauth, code, state_record.code_verifier.as_deref())
         .await?;
 
-    // Resolve account identity from token response (sub/username) or fallback to GET /profile
-    let (account_uuid, account_name) = match (token.sub.clone(), token.username.clone()) {
-        (Some(sub), Some(name)) if !sub.is_empty() && !name.is_empty() => (sub, name),
+    // Require a uniquely resolved GGG account UUID (`sub` or `/profile` `uuid`) so no two
+    // accounts can ever share cache keys or singleflight slots under a fallback placeholder.
+    let sub_opt = token
+        .sub
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned);
+    let username_opt = token
+        .username
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned);
+
+    let (account_uuid, account_name) = match (sub_opt, username_opt) {
+        (Some(sub), Some(name)) => (sub, name),
         (sub_opt, name_opt) => {
             let profile_call = state.poe.get_profile(oauth, &token.access_token).await;
             match profile_call.result {
-                Ok(profile) => (
-                    sub_opt.unwrap_or(profile.uuid),
-                    name_opt.unwrap_or(profile.name),
-                ),
-                Err(_) => (
-                    sub_opt.unwrap_or_else(|| "unknown-account".to_string()),
-                    name_opt.unwrap_or_else(|| "Exile".to_string()),
-                ),
+                Ok(profile) => {
+                    let resolved_uuid = sub_opt
+                        .or_else(|| {
+                            let trimmed = profile.uuid.trim();
+                            (!trimmed.is_empty()).then(|| trimmed.to_string())
+                        })
+                        .ok_or_else(|| AppError::UpstreamError {
+                            status: StatusCode::BAD_GATEWAY,
+                            message: "Path of Exile did not return a valid account UUID"
+                                .to_string(),
+                        })?;
+                    let resolved_name = name_opt
+                        .or_else(|| {
+                            let trimmed = profile.name.trim();
+                            (!trimmed.is_empty()).then(|| trimmed.to_string())
+                        })
+                        .unwrap_or_else(|| "Exile".to_string());
+                    (resolved_uuid, resolved_name)
+                }
+                Err(err) => {
+                    // Only proceed if token response already provided a verified unique `sub`;
+                    // otherwise reject callback rather than issuing a shared placeholder identity.
+                    if let Some(sub) = sub_opt {
+                        (sub, name_opt.unwrap_or_else(|| "Exile".to_string()))
+                    } else {
+                        warn!(
+                            upstream_err = %err,
+                            "unable to resolve unique GGG account identity during OAuth callback"
+                        );
+                        return Err(match err {
+                            AppError::RateLimited { .. } => err,
+                            _ => AppError::UpstreamError {
+                                status: StatusCode::BAD_GATEWAY,
+                                message: "Unable to resolve Path of Exile account identity; please retry sign-in."
+                                    .to_string(),
+                            },
+                        });
+                    }
+                }
             }
         }
     };
@@ -178,10 +259,18 @@ pub async fn callback(
         "completed GGG OAuth 2.1 callback and created encrypted session"
     );
 
-    let set_cookie = build_session_cookie(
+    let set_session_cookie = build_cookie(
         &state.config.session_cookie_name,
         &session_id,
+        "/",
         state.config.session_ttl_secs,
+        state.config.session_cookie_secure,
+    )?;
+    let clear_tx_cookie = build_cookie(
+        &tx_cookie_name,
+        "",
+        OAUTH_CALLBACK_PATH,
+        0,
         state.config.session_cookie_secure,
     )?;
 
@@ -207,10 +296,14 @@ pub async fn callback(
 
     response
         .headers_mut()
-        .insert(header::SET_COOKIE, set_cookie);
+        .append(header::SET_COOKIE, set_session_cookie);
     response
         .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        .append(header::SET_COOKIE, clear_tx_cookie);
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
 
     Ok(response)
 }
@@ -219,7 +312,7 @@ pub async fn callback(
 pub async fn session_info(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<SessionInfoResponse>, AppError> {
+) -> Result<Response, AppError> {
     let session_id =
         extract_session_id(&headers, &state.config.session_cookie_name).ok_or_else(|| {
             AppError::Unauthorized("missing session cookie or Bearer token".to_string())
@@ -231,13 +324,23 @@ pub async fn session_info(
         .await?
         .ok_or_else(|| AppError::Unauthorized("session expired or invalid".to_string()))?;
 
-    Ok(Json(SessionInfoResponse {
+    let mut resp = Json(SessionInfoResponse {
         authenticated: true,
         account_uuid: session.account_uuid,
         account_name: session.account_name,
         scopes: session.scopes,
         access_token_expires_at: session.access_token_expires_at,
-    }))
+    })
+    .into_response();
+    resp.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    resp.headers_mut().insert(
+        header::VARY,
+        HeaderValue::from_static("Cookie, Authorization"),
+    );
+    Ok(resp)
 }
 
 /// Logs out, revokes upstream token if permitted (`oauth:revoke`), and purges cached user data.
@@ -265,18 +368,25 @@ pub async fn logout(
         }
     }
 
-    let clear_cookie = build_session_cookie(
+    let clear_cookie = build_cookie(
         &state.config.session_cookie_name,
         "",
+        "/",
         0,
         state.config.session_cookie_secure,
     )?;
 
     let mut resp = Json(LogoutResponse { logged_out: true }).into_response();
-    resp.headers_mut().insert(header::SET_COOKIE, clear_cookie);
-    resp.headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    resp.headers_mut().append(header::SET_COOKIE, clear_cookie);
+    resp.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
     Ok(resp)
+}
+
+pub fn oauth_tx_cookie_name(session_cookie_name: &str) -> String {
+    format!("{session_cookie_name}{OAUTH_TX_COOKIE_SUFFIX}")
 }
 
 /// Extracts session ID from `Authorization: Bearer <sid>` or the configured HttpOnly cookie.
@@ -292,6 +402,10 @@ pub fn extract_session_id(headers: &HeaderMap, cookie_name: &str) -> Option<Stri
         }
     }
 
+    extract_cookie_value(headers, cookie_name)
+}
+
+fn extract_cookie_value(headers: &HeaderMap, cookie_name: &str) -> Option<String> {
     for cookie_hdr in headers.get_all(header::COOKIE) {
         if let Ok(raw) = cookie_hdr.to_str() {
             for pair in raw.split(';') {
@@ -318,19 +432,20 @@ fn accepts_json(headers: &HeaderMap) -> bool {
         .unwrap_or(false)
 }
 
-fn build_session_cookie(
+fn build_cookie(
     name: &str,
     value: &str,
+    path: &str,
     max_age_secs: u64,
     secure: bool,
 ) -> Result<HeaderValue, AppError> {
     let mut parts =
-        format!("{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age_secs}");
+        format!("{name}={value}; Path={path}; HttpOnly; SameSite=Lax; Max-Age={max_age_secs}");
     if secure {
         parts.push_str("; Secure");
     }
     HeaderValue::from_str(&parts)
-        .map_err(|err| AppError::Internal(format!("invalid session cookie header: {err}")))
+        .map_err(|err| AppError::Internal(format!("invalid cookie header: {err}")))
 }
 
 fn render_callback_success_html(app_name: &str, account_name: &str, scopes: &[String]) -> String {

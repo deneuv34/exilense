@@ -4,12 +4,15 @@ use crate::poe_client::OAuthTokenResponse;
 use crate::store::KeyValueStore;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OAuthStateRecord {
     pub code_verifier: Option<String>,
+    /// Hex-encoded SHA-256 of the browser-binding `oauth_tx` cookie nonce (prevents Login CSRF).
+    pub browser_nonce_hash: String,
     pub created_at: i64,
 }
 
@@ -58,13 +61,18 @@ impl SessionManager {
         format!("poe2:session:{session_id}")
     }
 
+    /// Creates a single-use OAuth CSRF `state` bound to a fresh browser nonce.
+    /// Returns `(state, browser_nonce)` where `browser_nonce` must be set in an
+    /// `HttpOnly` cookie on the initiating browser and verified on callback.
     pub async fn create_oauth_state(
         &self,
         code_verifier: Option<String>,
-    ) -> Result<String, AppError> {
+    ) -> Result<(String, String), AppError> {
         let state = random_urlsafe_token(32);
+        let browser_nonce = random_urlsafe_token(32);
         let record = OAuthStateRecord {
             code_verifier,
+            browser_nonce_hash: hash_nonce(&browser_nonce),
             created_at: Utc::now().timestamp(),
         };
         let encoded = serde_json::to_string(&record)
@@ -74,25 +82,62 @@ impl SessionManager {
             .set_ex(&Self::state_key(&state), &encoded, self.state_ttl_secs)
             .await?;
 
-        Ok(state)
+        Ok((state, browser_nonce))
     }
 
-    /// Atomically consumes a single-use OAuth CSRF state from Valkey.
-    pub async fn consume_oauth_state(&self, state: &str) -> Result<OAuthStateRecord, AppError> {
+    /// Verifies the browser-binding cookie nonce against the stored state record before
+    /// atomically consuming (`GETDEL`) the single-use OAuth CSRF state.
+    pub async fn consume_oauth_state(
+        &self,
+        state: &str,
+        browser_nonce: &str,
+    ) -> Result<OAuthStateRecord, AppError> {
         if state.trim().is_empty() || state.len() > 256 {
             return Err(AppError::BadRequest("invalid OAuth state".to_string()));
         }
+        if browser_nonce.trim().is_empty() || browser_nonce.len() > 256 {
+            return Err(AppError::BadRequest(
+                "missing or invalid OAuth browser binding cookie".to_string(),
+            ));
+        }
 
-        let raw = self
-            .store
-            .get_del(&Self::state_key(state))
-            .await?
-            .ok_or_else(|| {
-                AppError::BadRequest("OAuth state is invalid, expired, or already used".to_string())
-            })?;
+        let key = Self::state_key(state);
+        let expected_hash = hash_nonce(browser_nonce);
 
-        serde_json::from_str::<OAuthStateRecord>(&raw)
-            .map_err(|_| AppError::BadRequest("corrupted OAuth state record".to_string()))
+        // Verify browser binding before consuming state so a CSRF attempt from another
+        // browser cannot proceed (and cannot even silently consume a victim's pending state).
+        let peek_raw = self.store.get(&key).await?.ok_or_else(|| {
+            AppError::BadRequest("OAuth state is invalid, expired, or already used".to_string())
+        })?;
+        let peek_record = serde_json::from_str::<OAuthStateRecord>(&peek_raw)
+            .map_err(|_| AppError::BadRequest("corrupted OAuth state record".to_string()))?;
+
+        if !constant_time_eq(
+            peek_record.browser_nonce_hash.as_bytes(),
+            expected_hash.as_bytes(),
+        ) {
+            return Err(AppError::BadRequest(
+                "OAuth state does not match the browser that initiated login".to_string(),
+            ));
+        }
+
+        // Atomic single-use consumption prevents concurrent/replay code exchange.
+        let consumed_raw = self.store.get_del(&key).await?.ok_or_else(|| {
+            AppError::BadRequest("OAuth state is invalid, expired, or already used".to_string())
+        })?;
+        let consumed_record = serde_json::from_str::<OAuthStateRecord>(&consumed_raw)
+            .map_err(|_| AppError::BadRequest("corrupted OAuth state record".to_string()))?;
+
+        if !constant_time_eq(
+            consumed_record.browser_nonce_hash.as_bytes(),
+            expected_hash.as_bytes(),
+        ) {
+            return Err(AppError::BadRequest(
+                "OAuth state does not match the browser that initiated login".to_string(),
+            ));
+        }
+
+        Ok(consumed_record)
     }
 
     pub async fn create_session(
@@ -174,11 +219,17 @@ impl SessionManager {
         let updated = StoredSession {
             account_uuid: token
                 .sub
-                .clone()
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned)
                 .unwrap_or_else(|| existing.account_uuid.clone()),
             account_name: token
                 .username
-                .clone()
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned)
                 .unwrap_or_else(|| existing.account_name.clone()),
             scopes,
             access_token_enc,
@@ -259,4 +310,22 @@ impl SessionManager {
                 .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(()))),
         )
     }
+}
+
+fn hash_nonce(nonce: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"exilense-oauth-tx-v1:");
+    hasher.update(nonce.as_bytes());
+    hex::encode(hasher.finalize())
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
 }

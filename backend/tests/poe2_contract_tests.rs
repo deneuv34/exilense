@@ -93,14 +93,22 @@ fn extract_cookie_value(set_cookie_header: &str, name: &str) -> Option<String> {
     }
 }
 
-/// Helper: runs full OAuth login + callback against mock GGG server and returns the session cookie ID.
-async fn authenticate_via_oauth(
-    app: &axum::Router,
-    mock_server: &MockServer,
-    access_token: &str,
-    refresh_token: &str,
-    expires_in: u64,
-) -> String {
+fn find_set_cookie<'a>(headers: &'a axum::http::HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find(|raw| {
+            raw.split(';')
+                .next()
+                .and_then(|pair| pair.split_once('='))
+                .map(|(k, _)| k.trim() == name)
+                .unwrap_or(false)
+        })
+}
+
+/// Helper: initiates `/api/v1/auth/login?mode=json` and returns `(state, code_challenge, tx_cookie_value)`.
+async fn start_oauth_login(app: &axum::Router) -> (String, String, String) {
     let login_resp = app
         .clone()
         .oneshot(
@@ -112,6 +120,16 @@ async fn authenticate_via_oauth(
         .await
         .unwrap();
     assert_eq!(login_resp.status(), StatusCode::OK);
+    let tx_set_cookie = find_set_cookie(login_resp.headers(), "exilense_session_oauth_tx")
+        .expect("login must set browser-binding oauth_tx cookie")
+        .to_string();
+    assert!(tx_set_cookie.contains("HttpOnly"));
+    assert!(tx_set_cookie.contains("SameSite=Lax"));
+    assert!(tx_set_cookie.contains("Secure"));
+    assert!(tx_set_cookie.contains("Path=/api/v1/auth/callback"));
+    let tx_nonce = extract_cookie_value(&tx_set_cookie, "exilense_session_oauth_tx")
+        .expect("oauth_tx cookie value");
+
     let login_json = read_body_json(login_resp.into_body()).await;
     let auth_url = Url::parse(login_json["authorize_url"].as_str().unwrap()).unwrap();
     let params: HashMap<_, _> = auth_url.query_pairs().into_owned().collect();
@@ -133,6 +151,18 @@ async fn authenticate_via_oauth(
     );
     let state = params.get("state").unwrap().clone();
     let code_challenge = params.get("code_challenge").unwrap().clone();
+    (state, code_challenge, tx_nonce)
+}
+
+/// Helper: runs full OAuth login + callback against mock GGG server and returns the session cookie ID.
+async fn authenticate_via_oauth(
+    app: &axum::Router,
+    mock_server: &MockServer,
+    access_token: &str,
+    refresh_token: &str,
+    expires_in: u64,
+) -> String {
+    let (state, code_challenge, tx_nonce) = start_oauth_login(app).await;
 
     let access_token_owned = access_token.to_string();
     let refresh_token_owned = refresh_token.to_string();
@@ -181,6 +211,10 @@ async fn authenticate_via_oauth(
                     "/api/v1/auth/callback?code=ggg_auth_code_123&state={state}"
                 ))
                 .header(header::ACCEPT, "application/json")
+                .header(
+                    header::COOKIE,
+                    format!("exilense_session_oauth_tx={tx_nonce}"),
+                )
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -188,22 +222,21 @@ async fn authenticate_via_oauth(
         .unwrap();
 
     assert_eq!(cb_resp.status(), StatusCode::OK);
-    let set_cookie = cb_resp
-        .headers()
-        .get(header::SET_COOKIE)
-        .expect("Set-Cookie header required")
-        .to_str()
-        .unwrap()
+    let set_cookie = find_set_cookie(cb_resp.headers(), "exilense_session")
+        .expect("Set-Cookie header for exilense_session required")
         .to_string();
     assert!(set_cookie.contains("HttpOnly"));
     assert!(set_cookie.contains("SameSite=Lax"));
     assert!(set_cookie.contains("Secure"));
+    let cleared_tx = find_set_cookie(cb_resp.headers(), "exilense_session_oauth_tx")
+        .expect("callback must clear temporary oauth_tx cookie");
+    assert!(cleared_tx.contains("Max-Age=0"));
     assert_eq!(
         cb_resp
             .headers()
             .get(header::CACHE_CONTROL)
             .and_then(|v| v.to_str().ok()),
-        Some("no-store")
+        Some("private, no-store")
     );
 
     let cb_json = read_body_json(cb_resp.into_body()).await;
@@ -214,7 +247,7 @@ async fn authenticate_via_oauth(
         "c5b9c286-8d05-47af-be41-67ab10a8c53e"
     );
 
-    // Replaying the exact same single-use state MUST fail with 400
+    // Replaying the exact same single-use state (even with the original browser cookie) MUST fail
     let replay_resp = app
         .clone()
         .oneshot(
@@ -223,6 +256,10 @@ async fn authenticate_via_oauth(
                     "/api/v1/auth/callback?code=ggg_auth_code_123&state={state}"
                 ))
                 .header(header::ACCEPT, "application/json")
+                .header(
+                    header::COOKIE,
+                    format!("exilense_session_oauth_tx={tx_nonce}"),
+                )
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -513,6 +550,16 @@ async fn poe2_endpoints_match_ggg_contracts_and_enforce_cache_and_refresh_cooldo
         .unwrap();
     assert_eq!(p1.status(), StatusCode::OK);
     assert_eq!(p1.headers().get("x-cache").unwrap(), "MISS");
+    assert_eq!(
+        p1.headers()
+            .get(header::CACHE_CONTROL)
+            .and_then(|v| v.to_str().ok()),
+        Some("private, no-store")
+    );
+    assert_eq!(
+        p1.headers().get(header::VARY).and_then(|v| v.to_str().ok()),
+        Some("Cookie, Authorization")
+    );
 
     let p2 = app
         .clone()
@@ -869,6 +916,160 @@ async fn automatically_refreshes_expired_oauth_token_and_retries_upstream() {
     assert_eq!(resp.status(), StatusCode::OK);
     let body = read_body_json(resp.into_body()).await;
     assert_eq!(body["name"], "ExileTester#4242");
+}
+
+#[tokio::test]
+async fn callback_blocks_login_csrf_when_browser_binding_cookie_missing_or_mismatched() {
+    let mock = MockServer::start().await;
+    let store: Arc<dyn KeyValueStore> = Arc::new(MemoryStore::new());
+    let cfg = test_config(&mock.uri(), Some(default_oauth()), deterministic_ttl());
+    let app = build_router(AppState::build(cfg, store).unwrap());
+
+    let (attacker_state, _attacker_challenge, _attacker_tx) = start_oauth_login(&app).await;
+    let (_victim_state, _victim_challenge, victim_tx) = start_oauth_login(&app).await;
+
+    // Token endpoint MUST NEVER be called when browser binding fails
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&mock)
+        .await;
+
+    // 1. Victim visits attacker's callback link with NO browser binding cookie -> 400
+    let missing_cookie_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/v1/auth/callback?code=attacker_code&state={attacker_state}"
+                ))
+                .header(header::ACCEPT, "application/json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(missing_cookie_resp.status(), StatusCode::BAD_REQUEST);
+    assert!(find_set_cookie(missing_cookie_resp.headers(), "exilense_session").is_none());
+
+    // 2. Victim visits attacker's callback link while holding their own (different) oauth_tx cookie -> 400
+    let mismatched_cookie_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/v1/auth/callback?code=attacker_code&state={attacker_state}"
+                ))
+                .header(header::ACCEPT, "application/json")
+                .header(
+                    header::COOKIE,
+                    format!("exilense_session_oauth_tx={victim_tx}"),
+                )
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(mismatched_cookie_resp.status(), StatusCode::BAD_REQUEST);
+    assert!(find_set_cookie(mismatched_cookie_resp.headers(), "exilense_session").is_none());
+}
+
+#[tokio::test]
+async fn callback_rejects_session_when_account_identity_cannot_be_resolved() {
+    let mock = MockServer::start().await;
+    let store: Arc<dyn KeyValueStore> = Arc::new(MemoryStore::new());
+    let cfg = test_config(&mock.uri(), Some(default_oauth()), deterministic_ttl());
+    let app = build_router(AppState::build(cfg, store).unwrap());
+
+    // Case 1: Token omits `sub` and fallback GET /profile fails (503) -> MUST reject callback
+    let (state1, _c1, tx1) = start_oauth_login(&app).await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(body_string_contains("code=code_without_sub"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "tok_no_sub_1",
+            "expires_in": 3600,
+            "token_type": "bearer",
+            "scope": "account:profile account:characters"
+        })))
+        .expect(1)
+        .mount(&mock)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path("/profile"))
+        .and(wm_header("authorization", "Bearer tok_no_sub_1"))
+        .respond_with(ResponseTemplate::new(503))
+        .expect(1)
+        .mount(&mock)
+        .await;
+
+    let fail_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/v1/auth/callback?code=code_without_sub&state={state1}"
+                ))
+                .header(header::ACCEPT, "application/json")
+                .header(header::COOKIE, format!("exilense_session_oauth_tx={tx1}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(fail_resp.status(), StatusCode::BAD_GATEWAY);
+    assert!(find_set_cookie(fail_resp.headers(), "exilense_session").is_none());
+
+    // Case 2: Token omits `sub` but fallback GET /profile succeeds with real UUID -> succeeds
+    let (state2, _c2, tx2) = start_oauth_login(&app).await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(body_string_contains("code=code_fallback_profile"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "tok_no_sub_2",
+            "expires_in": 3600,
+            "token_type": "bearer",
+            "scope": "account:profile account:characters"
+        })))
+        .expect(1)
+        .mount(&mock)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path("/profile"))
+        .and(wm_header("authorization", "Bearer tok_no_sub_2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "uuid": "9f1a0000-1111-4222-8333-444455556666",
+            "name": "FallbackExile#9999"
+        })))
+        .expect(1)
+        .mount(&mock)
+        .await;
+
+    let ok_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/v1/auth/callback?code=code_fallback_profile&state={state2}"
+                ))
+                .header(header::ACCEPT, "application/json")
+                .header(header::COOKIE, format!("exilense_session_oauth_tx={tx2}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok_resp.status(), StatusCode::OK);
+    assert!(find_set_cookie(ok_resp.headers(), "exilense_session").is_some());
+    let ok_json = read_body_json(ok_resp.into_body()).await;
+    assert_eq!(
+        ok_json["account_uuid"],
+        "9f1a0000-1111-4222-8333-444455556666"
+    );
+    assert_eq!(ok_json["account_name"], "FallbackExile#9999");
 }
 
 #[tokio::test]

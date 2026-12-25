@@ -326,11 +326,17 @@ fn build_cached_json_response(cached: CachedResponse) -> Response {
             );
         }
     }
-    if let Ok(val) =
-        HeaderValue::from_str(&format!("private, max-age={}", cached.ttl_remaining_secs))
-    {
-        headers.insert(header::CACHE_CONTROL, val);
-    }
+    // Caching is enforced server-side in Valkey per authenticated account.
+    // Disable browser/intermediary HTTP caching so switching accounts or logging out
+    // in the same browser can never serve another session's cached response.
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    headers.insert(
+        header::VARY,
+        HeaderValue::from_static("Cookie, Authorization"),
+    );
     if cached.status == CacheStatus::Stale {
         headers.insert(
             header::WARNING,
