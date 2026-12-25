@@ -1,0 +1,507 @@
+{
+  "schemaVersion": 2,
+  "ruleVersion": "1.0.1-beta.1",
+  "patch": "poe2-1.0.1-en",
+  "locale": "en",
+  "status": "provisional",
+  "sourceNote": "Provisional English rule pack derived from Path of Exile 2 1.0.1 client Waystone stat strings (EX-02 holdout validation pending). Unrecognized modifier lines route to REVIEW without a score.",
+  "supportedRarities": ["Magic", "Rare"],
+  "supportedTiers": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+  "metadataPatterns": [
+    "^Waystone Tier:\\s*\\d+(?:\\s*\\(augmented\\))?$",
+    "^Monster Level:\\s*\\d+(?:\\s*\\(augmented\\))?$",
+    "^Area Level:\\s*\\d+(?:\\s*\\(augmented\\))?$",
+    "^Revives Available:\\s*\\d+(?:\\s*\\(augmented\\))?$",
+    "^Pack Size:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
+    "^Monster Pack Size:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
+    "^Magic Monsters:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
+    "^Rare Monsters:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
+    "^Waystone Drop Chance:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
+    "^Item Rarity:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
+    "^Item Quantity:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
+    "^Monster Rarity:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
+    "^Monster Effectiveness:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
+    "^Quality:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
+    "^Item Level:\\s*\\d+$",
+    "^Corrupted$",
+    "^Twice Corrupted$",
+    "^Mirrored$",
+    "^Sanctified$",
+    "^Split$",
+    "^Note:.*$",
+    "^Can be used in a (?:personal )?Map Device.*$"
+  ],
+  "neutralPatterns": [
+    "^\\d+ additional Rare Monsters are spawned from Abysses(?: in Map)?$",
+    "^\\d+% (?:increased|reduced) Magic Pack Size$",
+    "^\\d+% (?:increased|reduced) Pack Size(?: in Map)?$",
+    "^\\d+% (?:increased|reduced) Quantity of Items found(?: in Map)?$",
+    "^\\d+% (?:increased|reduced) Quantity of Waystones found(?: in Map)?$",
+    "^\\d+% (?:increased|reduced) amount of Magic Chests$",
+    "^\\d+% (?:increased|reduced) amount of Rare Chests$",
+    "^\\d+% (?:increased|reduced) number of Monster Packs(?: in your Maps)?$",
+    "^\\d+% more effect of Curses on Monsters$",
+    "^\\d+% less Monster Life$",
+    "^Abyss Cracks (?:have \\d+% chance to )?spawn all Monsters as at least Magic$",
+    "^Abyss Pits (?:have \\d+% chance to )?spawn all Monsters as at least Magic$",
+    "^Abyss Pits in (?:Map|Area) (?:are \\d+% less likely to have no Rewards|always have Rewards|are twice as likely to have Rewards)$",
+    "^Abyss(?:al)? [Mm]onsters(?: in your Maps)? grant \\d+% (?:increased|reduced) Experience$",
+    "^Abysses(?: in Map)? spawn \\d+% (?:increased|reduced) Monsters$",
+    "^Abysses lead to an Abyssal Boss$",
+    "^Abysses lead to an Abyssal Depths$",
+    "^Area contains \\d+ additional packs? of (?:Beasts|Bramble Monsters|Ezomyte Monsters|Faridun Monsters|Iron Guards|Plagued Monsters|Transcended Monsters|Undead|Vaal Monsters)$",
+    "^Area contains (?:\\d+|an) additional Incubator Queens?$",
+    "^Area contains (?:\\d+|an) additional Magic Chests?$",
+    "^(?:(?:Map|Area) contains|Your Maps contain) (?:\\d+|an) additional Rare Chests?$",
+    "^(?:Map has )?\\d+% increased Magic Monsters$",
+    "^(?:Map has )?\\d+% increased (?:number of )?Rare Monsters$",
+    "^Monsters? have \\d+% reduced Elemental Ailment Application$",
+    "^Players fire \\d+ additional Projectiles?$",
+    "^Monsters have \\d+% reduced Accuracy Rating$",
+    "^Monsters have \\d+% reduced Area of Effect$",
+    "^Monsters have \\d+% reduced Attack, Cast,? and Movement Speed$",
+    "^Monsters have \\d+% reduced Critical Hit Chance$",
+    "^Monsters take \\d+% increased Extra Damage from Critical Hits$",
+    "^Players gain \\d+% increased Flask Charges$",
+    "^Players have \\d+% more Recovery Rate of Life(?: and|, Mana and) Energy Shield$",
+    "^Players have \\d+% more Cooldown Recovery Rate$",
+    "^Players have \\d+% more Movement and Skill Speed for each time they've used a Skill Recently$",
+    "^Players have \\d+% more maximum Life and Energy Shield$",
+    "^Players steal the Eaten Souls of Slain Rare Monsters in Area$",
+    "^Rare Monsters deal \\d+% reduced Damage$"
+  ],
+  "patterns": [
+    {
+      "id": "W1",
+      "label": "Reduced maximum player resistances",
+      "regex": "^-(\\d+)% maximum Player Resistances$",
+      "signMode": "negative_magnitude",
+      "valueDomain": { "min": 1, "max": 30 },
+      "scoring": { "kind": "w1_max_res_sim", "high": 30, "low": 15, "none": 0 }
+    },
+    {
+      "id": "W2",
+      "label": "Monsters deal extra Chaos damage",
+      "regex": "^Monsters deal (\\d+)% of Damage as Extra Chaos$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 150 },
+      "scoring": { "kind": "chaos_res_low", "threshold": 30, "high": 30, "low": 15 }
+    },
+    {
+      "id": "W3",
+      "label": "Less Life and Energy Shield recovery rate",
+      "regex": "^Players have (\\d+)% less Recovery Rate of Life(?: and|, Mana and) Energy Shield$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 95 },
+      "scoring": { "kind": "value_threshold", "threshold": 30, "high": 20, "low": 15 }
+    },
+    {
+      "id": "W4",
+      "label": "Increased monster attack, cast, and movement speed",
+      "regex": "^Monsters have (\\d+)% increased Attack, Cast,? and Movement Speed$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 150 },
+      "scoring": { "kind": "value_threshold", "threshold": 12, "high": 15, "low": 10 }
+    },
+    {
+      "id": "W5",
+      "label": "Increased monster damage",
+      "regex": "^(\\d+)% increased Monster Damage$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 250 },
+      "scoring": { "kind": "value_threshold", "threshold": 20, "high": 20, "low": 10 }
+    },
+    {
+      "id": "W6",
+      "label": "Monsters break Armour",
+      "regex": "^Monsters [Bb]reak Armour equal to (\\d+)% of Physical Damage dealt$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 250 },
+      "scoring": { "kind": "profile_flag", "flag": "usesArmour", "dependent": 20, "independent": 5 }
+    },
+    {
+      "id": "W7",
+      "label": "Less cooldown recovery rate",
+      "regex": "^Players have (\\d+)% less Cooldown Recovery Rate$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 95 },
+      "scoring": { "kind": "profile_flag", "flag": "needsCooldown", "dependent": 15, "independent": 0 }
+    },
+    {
+      "id": "W8",
+      "label": "Increased monster elemental resistances",
+      "regex": "^\\+?(\\d+)% Monster Elemental Resistances$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 150 },
+      "scoring": { "kind": "profile_flag", "flag": "usesElementalDamage", "dependent": 15, "independent": 0 }
+    },
+    {
+      "id": "E1",
+      "label": "Monsters deal extra Fire damage",
+      "regex": "^Monsters deal (\\d+)% of Damage as Extra Fire$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 150 },
+      "scoring": { "kind": "elemental_res_gap", "element": "fire", "high": 25, "low": 12 }
+    },
+    {
+      "id": "E2",
+      "label": "Monsters deal extra Cold damage",
+      "regex": "^Monsters deal (\\d+)% of Damage as Extra Cold$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 150 },
+      "scoring": { "kind": "elemental_res_gap", "element": "cold", "high": 25, "low": 12 }
+    },
+    {
+      "id": "E3",
+      "label": "Monsters deal extra Lightning damage",
+      "regex": "^Monsters deal (\\d+)% of Damage as Extra Lightning$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 150 },
+      "scoring": { "kind": "elemental_res_gap", "element": "lightning", "high": 25, "low": 12 }
+    },
+    {
+      "id": "E4",
+      "label": "Monster damage penetrates Elemental Resistances",
+      "regex": "^Monster Damage Penetrates (\\d+)% Elemental Resistances$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 100 },
+      "scoring": { "kind": "elemental_res_gap", "element": "any", "high": 25, "low": 15 }
+    },
+    {
+      "id": "E5",
+      "label": "Players are cursed with Elemental Weakness",
+      "regex": "^Players are (?:periodically )?Cursed with Elemental Weakness$",
+      "signMode": "presence",
+      "scoring": { "kind": "elemental_overcap_gap", "minOvercap": 20, "high": 25, "low": 10 }
+    },
+    {
+      "id": "E6",
+      "label": "Increased monster Elemental Ailment Application",
+      "regex": "^Monsters? have (\\d+)% increased Elemental Ailment Application$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 400 },
+      "scoring": { "kind": "elemental_res_gap", "element": "any", "high": 25, "low": 10 }
+    },
+    {
+      "id": "E7",
+      "label": "Increased monster Freeze Buildup",
+      "regex": "^Monsters have (\\d+)% increased Freeze Buildup$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 400 },
+      "scoring": { "kind": "elemental_res_gap", "element": "cold", "high": 20, "low": 10 }
+    },
+    {
+      "id": "E8",
+      "label": "Increased monster Shock Chance",
+      "regex": "^Monsters have (\\d+)% increased Shock Chance$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 400 },
+      "scoring": { "kind": "elemental_res_gap", "element": "lightning", "high": 20, "low": 10 }
+    },
+    {
+      "id": "M1",
+      "label": "Increased monster Critical Hit Chance",
+      "regex": "^Monsters have (\\d+)% increased Critical Hit Chance$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 1000 },
+      "scoring": { "kind": "value_threshold", "threshold": 200, "high": 20, "low": 12 }
+    },
+    {
+      "id": "M2",
+      "label": "Monster Critical Damage Bonus",
+      "regex": "^Monsters have \\+?(\\d+)% Critical Damage Bonus$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 200 },
+      "scoring": { "kind": "value_threshold", "threshold": 30, "high": 20, "low": 12 }
+    },
+    {
+      "id": "M3",
+      "label": "Monsters fire additional Projectiles",
+      "regex": "^(?:Players and )?Monsters fire (\\d+) additional Projectiles?$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 10 },
+      "scoring": { "kind": "value_threshold", "threshold": 2, "high": 25, "low": 15 }
+    },
+    {
+      "id": "M4",
+      "label": "Increased monster Area of Effect",
+      "regex": "^Monsters have (\\d+)% increased Area of Effect$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 200 },
+      "scoring": { "kind": "value_threshold", "threshold": 40, "high": 15, "low": 8 }
+    },
+    {
+      "id": "M5",
+      "label": "Increased monster Accuracy Rating",
+      "regex": "^Monsters have (\\d+)% increased Accuracy Rating$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 300 },
+      "scoring": { "kind": "value_threshold", "threshold": 40, "high": 12, "low": 6 }
+    },
+    {
+      "id": "M6",
+      "label": "Increased monster Stun Buildup",
+      "regex": "^Monsters have (\\d+)% increased Stun Buildup$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 400 },
+      "scoring": { "kind": "value_threshold", "threshold": 50, "high": 15, "low": 8 }
+    },
+    {
+      "id": "M7",
+      "label": "Monsters Poison on Hit",
+      "regex": "^Monsters have (\\d+)% chance to Poison on Hit$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 100 },
+      "scoring": { "kind": "chaos_res_low", "threshold": 30, "high": 20, "low": 8 }
+    },
+    {
+      "id": "M8",
+      "label": "Monsters inflict Bleeding on Hit",
+      "regex": "^Monsters have (\\d+)% chance to inflict Bleeding on Hit$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 100 },
+      "scoring": { "kind": "value_threshold", "threshold": 30, "high": 15, "low": 8 }
+    },
+    {
+      "id": "M9",
+      "label": "Monsters inflict Grasping Vines on Hit",
+      "regex": "^Monsters inflict (\\d+) Grasping Vines? on Hit$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 20 },
+      "scoring": { "kind": "value_threshold", "threshold": 2, "high": 15, "low": 10 }
+    },
+    {
+      "id": "M10",
+      "label": "Monsters steal Charges on Hit",
+      "regex": "^Monsters (?:have \\d+% chance to )?steal Power, Frenzy and Endurance charges on Hit$",
+      "signMode": "presence",
+      "scoring": { "kind": "fixed", "points": 8 }
+    },
+    {
+      "id": "M11",
+      "label": "Rare Monsters deal increased Damage",
+      "regex": "^Rare Monsters deal (\\d+)% increased Damage$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 250 },
+      "scoring": { "kind": "value_threshold", "threshold": 30, "high": 15, "low": 10 }
+    },
+    {
+      "id": "M12",
+      "label": "Rare Monsters have additional Modifiers",
+      "regex": "^Rare Monsters(?: in your Maps)? have (\\d+) additional Modifiers?$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 10 },
+      "scoring": { "kind": "value_threshold", "threshold": 2, "high": 20, "low": 12 }
+    },
+    {
+      "id": "M13",
+      "label": "Unique Monsters have additional Rare Modifiers",
+      "regex": "^Unique Monsters(?: in your Maps)? have (\\d+) additional Rare Modifiers?$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 10 },
+      "scoring": { "kind": "value_threshold", "threshold": 2, "high": 15, "low": 10 }
+    },
+    {
+      "id": "T1",
+      "label": "More Monster Life",
+      "regex": "^(\\d+)% more Monster Life$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 300 },
+      "scoring": { "kind": "value_threshold", "threshold": 35, "high": 15, "low": 8 }
+    },
+    {
+      "id": "T2",
+      "label": "Monsters gain Extra maximum Energy Shield",
+      "regex": "^Monsters gain (\\d+)% of maximum Life as Extra maximum Energy Shield$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 200 },
+      "scoring": { "kind": "value_threshold", "threshold": 30, "high": 12, "low": 6 }
+    },
+    {
+      "id": "T3",
+      "label": "Monsters are Armoured",
+      "regex": "^Monsters are Armoured$",
+      "signMode": "presence",
+      "scoring": { "kind": "fixed", "points": 5 }
+    },
+    {
+      "id": "T4",
+      "label": "Monsters are Evasive",
+      "regex": "^Monsters are Evasive$",
+      "signMode": "presence",
+      "scoring": { "kind": "fixed", "points": 5 }
+    },
+    {
+      "id": "T5",
+      "label": "Monsters take reduced Critical Extra Damage",
+      "regex": "^Monsters take (\\d+)% reduced Extra Damage from Critical Hits$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 100 },
+      "scoring": { "kind": "value_threshold", "threshold": 40, "high": 10, "low": 5 }
+    },
+    {
+      "id": "T6",
+      "label": "Less effect of Curses on Monsters",
+      "regex": "^(\\d+)% less effect of Curses on Monsters$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 100 },
+      "scoring": { "kind": "value_threshold", "threshold": 50, "high": 10, "low": 5 }
+    },
+    {
+      "id": "T7",
+      "label": "Increased monster Ailment Threshold",
+      "regex": "^Monsters have (\\d+)% increased Ailment Threshold$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 400 },
+      "scoring": { "kind": "value_threshold", "threshold": 60, "high": 8, "low": 4 }
+    },
+    {
+      "id": "T8",
+      "label": "Increased monster Stun Threshold",
+      "regex": "^Monsters have (\\d+)% increased Stun Threshold$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 400 },
+      "scoring": { "kind": "value_threshold", "threshold": 60, "high": 8, "low": 4 }
+    },
+    {
+      "id": "P1",
+      "label": "Reduced Flask Charges gained",
+      "regex": "^Players gain (\\d+)% reduced Flask Charges$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 100 },
+      "scoring": { "kind": "value_threshold", "threshold": 35, "high": 15, "low": 8 }
+    },
+    {
+      "id": "P2",
+      "label": "Players are cursed with Temporal Chains",
+      "regex": "^Players are (?:periodically )?Cursed with Temporal Chains$",
+      "signMode": "presence",
+      "scoring": { "kind": "fixed", "points": 20 }
+    },
+    {
+      "id": "P3",
+      "label": "Players are cursed with Enfeeble",
+      "regex": "^Players are (?:periodically )?Cursed with Enfeeble$",
+      "signMode": "presence",
+      "scoring": { "kind": "fixed", "points": 15 }
+    },
+    {
+      "id": "P4",
+      "label": "Patches of Ignited Ground",
+      "regex": "^Area has patches of Ignited Ground$",
+      "signMode": "presence",
+      "scoring": { "kind": "elemental_res_gap", "element": "fire", "high": 20, "low": 10 }
+    },
+    {
+      "id": "P5",
+      "label": "Patches of Chilled Ground",
+      "regex": "^Area has patches of Chilled Ground$",
+      "signMode": "presence",
+      "scoring": { "kind": "fixed", "points": 12 }
+    },
+    {
+      "id": "P6",
+      "label": "Patches of Shocked Ground",
+      "regex": "^Area has patches of Shocked Ground$",
+      "signMode": "presence",
+      "scoring": { "kind": "elemental_res_gap", "element": "lightning", "high": 25, "low": 15 }
+    },
+    {
+      "id": "P7",
+      "label": "Patches of Mana Siphoning Ground",
+      "regex": "^Area has patches of Mana Siphoning Ground$",
+      "signMode": "presence",
+      "scoring": { "kind": "fixed", "points": 15 }
+    },
+    {
+      "id": "P8",
+      "label": "Players in Area are Delirious",
+      "regex": "^Players(?: in Area)? are (\\d+)% Delirious$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 100 },
+      "scoring": { "kind": "value_threshold", "threshold": 40, "high": 25, "low": 12 }
+    },
+    {
+      "id": "P9",
+      "label": "Players and Minions deal no damage periodically",
+      "regex": "^Players and their Minions deal no damage for 3 out of every 10 seconds$",
+      "signMode": "presence",
+      "scoring": { "kind": "fixed", "points": 25 }
+    },
+    {
+      "id": "P10",
+      "label": "Marked for Death after killing Rare or Unique",
+      "regex": "^Players are Marked for Death for (\\d+) seconds? after killing a Rare or Unique monster$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 60 },
+      "scoring": { "kind": "value_threshold", "threshold": 8, "high": 25, "low": 15 }
+    },
+    {
+      "id": "P11",
+      "label": "Less Movement and Skill Speed per recent Skill",
+      "regex": "^Players have (\\d+)% less Movement and Skill Speed for each time they've used a Skill Recently$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 50 },
+      "scoring": { "kind": "value_threshold", "threshold": 3, "high": 20, "low": 12 }
+    },
+    {
+      "id": "P12",
+      "label": "Less maximum Life and Energy Shield",
+      "regex": "^Players have (\\d+)% less maximum Life and Energy Shield$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 90 },
+      "scoring": { "kind": "value_threshold", "threshold": 20, "high": 30, "low": 20 }
+    },
+    {
+      "id": "A1",
+      "label": "Natural Rare Monsters eat Souls in Presence",
+      "regex": "^Natural Rare Monsters in Area Eat the Souls of slain Monsters in their Presence$",
+      "signMode": "presence",
+      "scoring": { "kind": "fixed", "points": 20 }
+    },
+    {
+      "id": "A2",
+      "label": "Natural Rare Monsters have extra Abyssal Modifiers",
+      "regex": "^Natural Rare Monsters in Area have (\\d+) extra Abyssal Modifiers?$",
+      "signMode": "positive",
+      "valueDomain": { "min": 1, "max": 10 },
+      "scoring": { "kind": "value_threshold", "threshold": 2, "high": 18, "low": 10 }
+    },
+    {
+      "id": "A3",
+      "label": "Abyssal Monsters scale Difficulty per closed Pit",
+      "regex": "^Abyssal Monsters(?: in Map)? have increased Difficulty and Reward for each closed Pit$",
+      "signMode": "presence",
+      "scoring": { "kind": "fixed", "points": 12 }
+    },
+    {
+      "id": "A4",
+      "label": "Map is overrun by the Abyssal",
+      "regex": "^(?:Map|Area) is overrun by the Abyssal$",
+      "signMode": "presence",
+      "scoring": { "kind": "fixed", "points": 15 }
+    }
+  ],
+  "thresholds": {
+    "w1DeltaPctHigh": 25,
+    "w2ChaosEffectiveLow": 30,
+    "w3RecoveryHigh": 30,
+    "w4SpeedHigh": 12,
+    "w5DamageHigh": 20,
+    "cautionMinScore": 25,
+    "highMinScore": 55,
+    "maxScore": 100
+  },
+  "weights": {
+    "W1": { "high": 30, "low": 15, "none": 0 },
+    "W2": { "high": 30, "low": 15 },
+    "W3": { "high": 20, "low": 15 },
+    "W4": { "high": 15, "low": 10 },
+    "W5": { "high": 20, "low": 10 },
+    "W6": { "dependent": 20, "independent": 5 },
+    "W7": { "dependent": 15, "independent": 0 },
+    "W8": { "dependent": 15, "independent": 0 },
+    "B1": 10,
+    "B2": 10
+  }
+}

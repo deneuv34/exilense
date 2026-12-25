@@ -2,7 +2,7 @@ import type {
   IssueCode,
   LineIssueRef,
   ModEntry,
-  ModId,
+  ModSignMode,
   ParseRejected,
   ParseResult,
   RejectionCode,
@@ -76,10 +76,10 @@ function splitSections(lines: NormalizedLine[]): NormalizedLine[][] {
   return sections;
 }
 
-function extractModValue(
-  match: RegExpExecArray,
-  signMode: "negative_magnitude" | "positive"
-): number | null {
+function extractModValue(match: RegExpExecArray, signMode: ModSignMode): number | null {
+  if (signMode === "presence") {
+    return 1;
+  }
   const captured = match[1];
   if (captured === undefined) {
     return null;
@@ -196,7 +196,7 @@ export function parseWaystoneText(rawText: string, pack: RulePack): ParseResult 
   const issues = new Set<IssueCode>();
   const lineRefs: LineIssueRef[] = [];
   const mods: ModEntry[] = [];
-  const seenModIds = new Set<ModId>();
+  const seenModIds = new Set<string>();
   let recognizedMetadataCount = 0;
   let totalCandidateLines = 0;
   let tier: number | null = null;
@@ -290,7 +290,7 @@ export function parseWaystoneText(rawText: string, pack: RulePack): ParseResult 
       pendingAdvancedModHeader = false;
       totalCandidateLines += 1;
       const candidateText = normalizeModifierLine(line.text);
-      const matches: Array<{ id: ModId; value: number }> = [];
+      const matches: Array<{ id: string; value: number }> = [];
       for (const pattern of compiledPatterns) {
         const match = pattern.compiled.exec(candidateText);
         if (match) {
@@ -315,7 +315,7 @@ export function parseWaystoneText(rawText: string, pack: RulePack): ParseResult 
 
       const matched = matches[0]!;
       const domain = pack.valueDomains[matched.id];
-      if (matched.value < domain.min || matched.value > domain.max) {
+      if (domain && (matched.value < domain.min || matched.value > domain.max)) {
         issues.add("OUT_OF_DOMAIN_VALUE");
         lineRefs.push({
           lineNumber: line.sourceLine,

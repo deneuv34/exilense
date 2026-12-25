@@ -1,5 +1,5 @@
 import { DEMO_SAMPLES, type DemoSample } from "../../domain/demoSamples";
-import { PATCH_OPTIONS } from "../../domain/types";
+import { PATCH_OPTIONS } from "../../domain/rulesLoader";
 
 interface AnalyzerPanelProps {
   pasteText: string;

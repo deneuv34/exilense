@@ -69,7 +69,7 @@ export function evaluate(input: AnalysisInput, pack: RulePack = DEMO_RULE_PACK):
     issueSet.add("NO_MODS");
   }
 
-  const uniqueMods = new Map<ModId, number>();
+  const uniqueMods = new Map<string, number>();
   for (const mod of input.mods) {
     if (uniqueMods.has(mod.id)) {
       issueSet.add("DUPLICATE_MOD");
@@ -151,9 +151,9 @@ export function evaluate(input: AnalysisInput, pack: RulePack = DEMO_RULE_PACK):
     contributions.B2 = pack.weights.B2;
   }
 
-  const avoidSet = new Set<ModId>(input.profile.avoid);
+  const avoidSet = new Set<string>(input.profile.avoid);
   const matchedAvoid: ModId[] = Array.from(uniqueMods.keys())
-    .filter((id) => avoidSet.has(id))
+    .filter((id): id is ModId => avoidSet.has(id))
     .sort();
 
   const sortedIssues = Array.from(issueSet).sort();

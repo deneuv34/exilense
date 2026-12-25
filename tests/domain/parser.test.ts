@@ -139,7 +139,8 @@ describe("Waystone EN parser (QA-09, QA-10, QA-11, QA-12)", () => {
           id: "W5",
           label: "Duplicate damage regex",
           regex: "^(\\d+)% increased Monster Damage$",
-          signMode: "positive"
+          signMode: "positive",
+          scoring: { kind: "fixed", points: 10 }
         }
       ]
     };
