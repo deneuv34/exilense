@@ -1,7 +1,9 @@
 name: Release Binaries
 
 on:
-  push:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -11,10 +13,14 @@ on:
         required: false
         default: false
       release_tag:
-        description: "Optional existing GitHub Release tag (e.g. exilense-v0.1.2) to attach built binaries to"
+        description: "Optional existing GitHub Release tag (e.g. exilense-v0.1.4) to attach built binaries to"
         type: string
         required: false
         default: ""
+
+concurrency:
+  group: release-binaries
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -23,17 +29,70 @@ permissions:
 jobs:
   release-please:
     name: Automated Release Versioning
-    if: ${{ github.event_name == 'push' }}
+    if: >-
+      ${{
+        github.event_name == 'workflow_run' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.conclusion == 'success'
+      }}
     runs-on: ubuntu-latest
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
-      version: ${{ steps.release.outputs.version }}
+      release_created: ${{ steps.release_pass_2.outputs.release_created == 'true' || steps.release_pass_1.outputs.release_created == 'true' }}
+      tag_name: ${{ steps.release_pass_2.outputs.release_created == 'true' && steps.release_pass_2.outputs.tag_name || steps.release_pass_1.outputs.tag_name }}
+      version: ${{ steps.release_pass_2.outputs.release_created == 'true' && steps.release_pass_2.outputs.version || steps.release_pass_1.outputs.version }}
     steps:
-      - name: Run release-please
-        id: release
+      - name: Run release-please (create or update release PR)
+        id: release_pass_1
         uses: googleapis/release-please-action@v5
         with:
+          target-branch: main
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      - name: Auto-merge pending release-please PR after green CI
+        id: merge_pr
+        if: ${{ steps.release_pass_1.outputs.release_created != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PR_NUMBER="$(gh pr list \
+            --repo "${GH_REPO}" \
+            --base main \
+            --head "release-please--branches--main--components--exilense" \
+            --label "autorelease: pending" \
+            --state open \
+            --json number \
+            --jq '.[0].number // empty')"
+
+          if [[ -z "${PR_NUMBER}" ]]; then
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          gh pr merge "${PR_NUMBER}" --repo "${GH_REPO}" --squash --delete-branch
+
+          for _ in 1 2 3 4 5; do
+            STATE="$(gh pr view "${PR_NUMBER}" --repo "${GH_REPO}" --json state --jq '.state')"
+            if [[ "${STATE}" == "MERGED" ]]; then
+              echo "merged=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "Release PR #${PR_NUMBER} did not reach MERGED state in time." >&2
+          exit 1
+
+      - name: Run release-please (tag and publish GitHub Release)
+        id: release_pass_2
+        if: ${{ steps.merge_pr.outputs.merged == 'true' }}
+        uses: googleapis/release-please-action@v5
+        with:
+          target-branch: main
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
@@ -52,6 +111,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name || inputs.release_tag || github.ref }}
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -119,6 +180,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name || inputs.release_tag || github.ref }}
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -164,7 +227,7 @@ jobs:
       ${{
         !cancelled() &&
         (
-          (github.event_name == 'push' && needs.release-please.result == 'success' && needs.release-please.outputs.release_created == 'true') ||
+          (github.event_name == 'workflow_run' && needs.release-please.result == 'success' && needs.release-please.outputs.release_created == 'true') ||
           (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
         ) &&
         needs.build-windows.result == 'success' &&
