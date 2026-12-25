@@ -76,7 +76,7 @@ export const DEMO_SAMPLES: DemoSample[] = [
       "Monsters deal 20% of Damage as Extra Chaos",
       "Players have 36% less Recovery Rate of Life and Energy Shield",
       "22% increased Monster Damage",
-      "Area has patches of Shocked Ground"
+      "Area has Uncharted Void Storms"
     ].join("\n")
   },
   {

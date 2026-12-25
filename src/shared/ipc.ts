@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { DEFAULT_PATCH_ID } from "../domain/rulesLoader";
 import type {
   DisplayMode,
   OverlayCorner,
@@ -80,7 +81,7 @@ interface MockState {
 
 const DEFAULT_SETTINGS: AppSettings = {
   activeProfileId: null,
-  gamePatch: "0.1-demo",
+  gamePatch: DEFAULT_PATCH_ID,
   displayMode: "overlay",
   shortcut: "Alt+D",
   corner: "top-right",
