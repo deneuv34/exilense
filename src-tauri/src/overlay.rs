@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::{Emitter, LogicalSize, PhysicalPosition, WebviewWindow};
+use tauri::{Emitter, LogicalSize, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 pub const OVERLAY_LOGICAL_WIDTH: f64 = 448.0;
 pub const OVERLAY_LOGICAL_HEIGHT: f64 = 320.0;
@@ -158,8 +158,6 @@ pub fn show_passive_overlay(
     summary.validate()?;
     configure_passive_overlay(window);
 
-    let _ = window.set_size(LogicalSize::new(OVERLAY_LOGICAL_WIDTH, OVERLAY_LOGICAL_HEIGHT));
-
     let monitor = anchor_window
         .and_then(|w| w.current_monitor().ok().flatten())
         .or_else(|| window.current_monitor().ok().flatten())
@@ -186,6 +184,8 @@ pub fn show_passive_overlay(
             margin,
         );
         let _ = window.set_position(PhysicalPosition::new(x, y));
+        let _ = window.set_size(PhysicalSize::new(ov_width, ov_height));
+    } else {
         let _ = window.set_size(LogicalSize::new(OVERLAY_LOGICAL_WIDTH, OVERLAY_LOGICAL_HEIGHT));
     }
 
