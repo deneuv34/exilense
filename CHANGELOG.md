@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/deneuv34/exilense/compare/exilense-v0.1.2...exilense-v0.1.3) (2026-12-25)
+
+
+### Features
+
+* **parser:** harden PoE 2 metadata and add EX-15 sample verifier ([#4](https://github.com/deneuv34/exilense/issues/4)) ([ca98214](https://github.com/deneuv34/exilense/commit/ca982144c6cb7130616ebe8eed0399733d59995d))
+
 ## [0.1.2](https://github.com/deneuv34/exilense/compare/exilense-v0.1.1...exilense-v0.1.2) (2026-12-24)
 
 
