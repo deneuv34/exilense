@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/deneuv34/exilense/compare/exilense-v0.1.3...exilense-v0.1.4) (2026-12-25)
+
+
+### Features
+
+* **exilense:** add PoE 2 1.0.1 scoring, fix overlay clipping, and apply PoE 2 theme ([#6](https://github.com/deneuv34/exilense/issues/6)) ([cf704e6](https://github.com/deneuv34/exilense/commit/cf704e68608cf784f2faf78c19ffed2226aa2e39))
+
 ## [0.1.3](https://github.com/deneuv34/exilense/compare/exilense-v0.1.2...exilense-v0.1.3) (2026-12-25)
 
 
