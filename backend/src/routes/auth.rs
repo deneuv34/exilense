@@ -360,11 +360,11 @@ pub async fn logout(
                     }
                 }
             }
+            state.sessions.delete_session(&session_id).await?;
             let _ = state
                 .cache
                 .invalidate_account_cache(&session.account_uuid)
                 .await;
-            let _ = state.sessions.delete_session(&session_id).await;
         }
     }
 
