@@ -13,7 +13,7 @@
     "^Item Rarity:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
     "^Item Quantity:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
     "^Monster Pack Size:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
-    "^Revives Available:\\s*\\d+$",
+    "^Revives Available:\\s*\\d+(?:\\s*\\(augmented\\))?$",
     "^Quality:\\s*[+-]?\\d+%(?:\\s*\\(augmented\\))?$",
     "^Item Level:\\s*\\d+$",
     "^Corrupted$",
