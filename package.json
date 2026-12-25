@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "tauri": "tauri",
     "rust:test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "verify:samples": "bun scripts/verify-samples.ts",
     "check": "bun run typecheck && bun run test && bun run build && bun run rust:test"
   },
   "dependencies": {
