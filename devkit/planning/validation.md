@@ -2,7 +2,7 @@
 
 Copy this sheet for each build evaluated. Use ISO 8601 dates, commit hashes, and sanitized evidence only.
 
-Last updated: `2026-12-24` (build target: `v0.1.0`, rule pack `0.1-demo`, status `unverified_demo`).
+Last updated: `2026-12-25` (build target: `v0.1.2` + post-`v0.1.2` parser hardening & EX-15 verifier, rule pack `0.1-demo`, status `unverified_demo`).
 
 ## EX-01 · Access Boundaries (Automated Audit on macOS Dev Host)
 
@@ -22,7 +22,7 @@ Not yet collected. `rules/poe2-0.1-demo.en.json` (`0.1-demo`) is synthetic only 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D01-D10 | Development | Pending | Pending | | | | | |
 | H01-H20 | Holdout | Pending | Pending | | | | | |
-| X01+ | Synthetic malformed | `0.1-demo` EN | Mixed | Verified in `tests/domain/parser.test.ts` | Covered | `UNKNOWN_MOD`, `DUPLICATE_MOD`, `AMBIGUOUS_MOD`, `OUT_OF_DOMAIN_VALUE`, `UNIDENTIFIED`, `TRUNCATED`, `NO_MODS` | `REVIEW` / rejection | Pass (Vitest) |
+| X01+ | Synthetic malformed & edge cases | `0.1-demo` EN | Mixed | Verified in `tests/domain/parser.test.ts` (including `Revives Available: <n> (augmented)` metadata and nested-brace header rejection) | Covered | `UNKNOWN_MOD`, `DUPLICATE_MOD`, `AMBIGUOUS_MOD`, `OUT_OF_DOMAIN_VALUE`, `UNIDENTIFIED`, `TRUNCATED`, `NO_MODS` | `REVIEW` / rejection | Pass (Vitest) |
 
 ## EX-03 · Platform Decision
 
@@ -35,23 +35,24 @@ Not yet collected. `rules/poe2-0.1-demo.en.json` (`0.1-demo`) is synthetic only 
 | Passive overlay flags | Cross-platform `set_ignore_cursor_events(true)`, `set_always_on_top(true)`, `set_focusable(false)`; Windows `#[cfg(target_os = "windows")]` adds `WS_EX_NOACTIVATE \| WS_EX_TRANSPARENT \| WS_EX_TOPMOST \| WS_EX_TOOLWINDOW` and `SW_SHOWNOACTIVATE` |
 | Unproven on Windows 11 | Win32 `#[cfg(target_os = "windows")]` compilation/runtime, overlay click-through over PoE 2 DX12 borderless, global hotkey registration & conflicts on Windows, DPI 100/125/150% visual check, `N01` RAM/CPU/p95 measurement |
 
-## Automated Evidence Snapshot (`2026-12-24`)
+## Automated Evidence Snapshot (`2026-12-25`)
 
 | Check | Result |
 | --- | --- |
-| `bun run typecheck` | Pass (0 errors) |
-| `bun run test` | Pass: 6 test files, 42 tests (including 18/18 `risk-vectors.json` cases `V01..V18` and 5/5 classification cases) |
-| `bun run build` | Pass: `dist/index.html` and `dist/overlay.html` built in 67 ms |
+| `bun run typecheck` | Pass (0 errors; includes `src`, `tests`, `scripts`) |
+| `bun run test` | Pass: 7 test files, 51 tests (24 in `risk-vectors.test.ts`, 10 in `parser.test.ts`, 3 in `sampleVerifier.test.ts`, 4 in `workflow.test.tsx`) |
+| `bun run build` | Pass: `dist/index.html` and `dist/overlay.html` built in 53 ms |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Pass: 11 passed, 0 failed (`db`, `hotkey`, `overlay` suites) |
-| `cargo build --manifest-path src-tauri/Cargo.toml` | Pass: macOS `dev` binary compiled cleanly |
-| Compliance `rg` audit | Pass: 0 forbidden APIs (`read_clipboard`, `plugin-clipboard`, `plugin-shell`, `fetch`, `XMLHttpRequest`, `WebSocket`, `SendInput`, `keybd_event`) |
+| `bun run verify:samples -- --demo` | Pass: `total=6 complete=4 review=1 error=1 unsafeLow=0 mismatches=0` (sanitized EX-15/QA-22 verifier) |
+| Compliance `rg` audit | Pass: 0 forbidden APIs (`read_clipboard`, `plugin-clipboard`, `plugin-shell`, `fetch(`, `XMLHttpRequest`, `WebSocket`, `SendInput`, `keybd_event`) |
+| WCAG AA/AAA contrast check | Pass: minimum `7.48:1 >= 4.5:1` (`danger` on `danger-bg`) across 18 UI/overlay color pairs |
 
 ## Pending Release Gates (EX-15 through EX-18)
 
 | Check | Status |
 | --- | --- |
 | EX-02 real PoE 2 1.0.1 EN Waystone copies (30 total, 20 holdout) | Pending user samples |
-| Windows 11 x64 compile + NSIS/MSI build | Pending GitHub Actions `.github/workflows/windows-build.yml` or local Windows PC |
+| Windows 11 x64 compile + NSIS/MSI build | Automated CI passed on `v0.1.2` via `.github/workflows/ci.yml` and `.github/workflows/release.yml` (local Windows PC live check still pending) |
 | `QA-18` overlay focus/click-through over live PoE 2 borderless | Pending Windows PC |
 | `QA-21` OS-level network & file access monitoring | Pending Windows PC |
 | `QA-23` visual keyboard/contrast/DPI check (1080p/1440p at 100/125/150%) | Pending Windows PC |

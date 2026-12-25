@@ -42,8 +42,8 @@ export function ResultDetail({ state }: ResultDetailProps) {
           Analysis Result
         </h2>
         <p className="muted" style={{ margin: 0 }}>
-          Select or load a profile, paste a plain English Waystone tooltip, and click Analyze. You
-          can also run a synthetic DEMO sample without touching your clipboard.
+          Select or load a profile, paste an English Waystone tooltip (Ctrl+C or Ctrl+Alt+C), and
+          click Analyze. You can also run a synthetic DEMO sample without touching your clipboard.
         </p>
       </section>
     );

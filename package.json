@@ -1,6 +1,6 @@
 {
   "name": "exilense",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "description": "Independent local Path of Exile 2 Waystone Risk Analyzer and Defence Analyzer overlay.",
@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "tauri": "tauri",
     "rust:test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "verify:samples": "bun scripts/verify-samples.ts",
     "check": "bun run typecheck && bun run test && bun run build && bun run rust:test"
   },
   "dependencies": {

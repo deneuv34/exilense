@@ -357,4 +357,39 @@ describe("Waystone EN parser (QA-09, QA-10, QA-11, QA-12)", () => {
     );
     expect(doubledTablet).toMatchObject({ ok: false, code: "MULTIPLE_ITEMS" });
   });
+
+  it("treats augmented revives as metadata without creating an unknown modifier issue", () => {
+    const parsed = parseWaystoneText(
+      [
+        ...BASE_HEADER.slice(0, 6),
+        "Revives Available: 2 (augmented)",
+        "--------",
+        "22% increased Monster Damage"
+      ].join("\n"),
+      DEMO_RULE_PACK
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.issues).toEqual([]);
+    expect(parsed.totalCandidateLines).toBe(1);
+    expect(parsed.recognizedUniqueModCount).toBe(1);
+    expect(parsed.mods).toEqual([{ id: "W5", value: 22, sourceLine: 9 }]);
+  });
+
+  it("does not treat a merged advanced modifier header with nested braces as metadata", () => {
+    const parsed = parseWaystoneText(
+      [
+        ...BASE_HEADER,
+        '{ Prefix Modifier "A" { Suffix Modifier "B" }',
+        "22% increased Monster Damage"
+      ].join("\n"),
+      DEMO_RULE_PACK
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.issues).toContain("UNKNOWN_MOD");
+    expect(parsed.lineRefs).toContainEqual({ lineNumber: 8, code: "UNKNOWN_MOD" });
+  });
 });

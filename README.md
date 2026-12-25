@@ -68,6 +68,7 @@ bun run tauri build
 ## Collecting real Waystone samples (EX-02)
 
 1. Store raw samples locally under `local-samples/` (gitignored). Never commit clipboard dumps, account names, or chat text.
-2. Collect 30 plain English `Ctrl+C` copies of Magic or Rare identified Waystones from the target PoE 2 patch.
+2. Collect 30 English `Ctrl+C` or `Ctrl+Alt+C` copies of Magic or Rare identified Waystones from the target PoE 2 patch.
 3. Reserve 10 for pattern development (`D01-D10`) and hold out 20 for blind validation (`H01-H20`).
 4. Annotate expected lines, metadata, modifier IDs, values, and verdicts in `devkit/planning/validation.md` before running the parser.
+5. Run `bun run verify:samples` against `local-samples/` (with optional `local-samples/annotations.json`), or `bun run verify:samples -- --demo` to sanity-check the synthetic demo samples without raw clipboard output.

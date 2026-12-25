@@ -40,7 +40,7 @@ const MARKED_FOR_DEATH_LINE2_REGEX =
   /^after killing a Rare or Unique monster(?:\s*\([^)]+\))*$/i;
 
 const ADVANCED_MOD_HEADER_REGEX =
-  /^\{\s*(?:(?:[A-Za-z-]+\s+)*Modifier|Enchantment)\b[^}]*\}$/i;
+  /^\{\s*(?:(?:[A-Za-z-]+\s+)*Modifier|Enchantment)\b[^{}]*\}$/i;
 
 const ADVANCED_ROLL_RANGE_REGEX =
   /([+-]?\d+(?:\.\d+)?)\(\s*[+-]?\d+(?:\.\d+)?(?:\s*-\s*[+-]?\d+(?:\.\d+)?)?\s*\)/g;
@@ -146,7 +146,7 @@ export function parseWaystoneText(rawText: string, pack: RulePack): ParseResult 
     return reject(
       "OVERSIZE",
       `Input exceeds the ${MAX_INPUT_BYTES.toLocaleString("en-US")}-byte UTF-8 limit.`,
-      "Copy a single plain Waystone tooltip from Path of Exile 2."
+      "Copy a single Waystone tooltip from Path of Exile 2."
     );
   }
 
