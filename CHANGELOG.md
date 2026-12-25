@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.5](https://github.com/deneuv34/exilense/compare/exilense-v0.1.4...exilense-v0.1.5) (2026-12-25)
+
+
+### Features
+
+* **backend:** add PoE 2 OAuth 2.1 callback backend, Valkey caching, and Coolify stack ([#8](https://github.com/deneuv34/exilense/issues/8)) ([a141ecf](https://github.com/deneuv34/exilense/commit/a141ecf2005f5db971b9545c9858ad1dc90f5035))
+* **gamedata:** replace GGG OAuth with local PoE 2 SQLite and optimize RAM ([#10](https://github.com/deneuv34/exilense/issues/10)) ([c7ebba0](https://github.com/deneuv34/exilense/commit/c7ebba010ae519b4154ca6ad4f9a97450877c8ce))
+
 ## [0.1.4](https://github.com/deneuv34/exilense/compare/exilense-v0.1.3...exilense-v0.1.4) (2026-12-25)
 
 
