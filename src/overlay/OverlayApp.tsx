@@ -1,22 +1,44 @@
 import { useEffect, useState } from "react";
-import type { OverlaySummary } from "../domain/types";
+import type { OverlayCorner, OverlaySummary } from "../domain/types";
 import { verdictSymbol } from "../shared/format";
-import { listenOverlayClear, listenOverlaySummary } from "../shared/ipc";
+import {
+  listenOverlayClear,
+  listenOverlayCorner,
+  listenOverlaySummary
+} from "../shared/ipc";
 
 export function OverlayApp() {
   const [summary, setSummary] = useState<OverlaySummary | null>(null);
+  const [corner, setCorner] = useState<OverlayCorner>("top-right");
 
   useEffect(() => {
     let active = true;
     let unlistenSummary: (() => void) | undefined;
+    let unlistenCorner: (() => void) | undefined;
     let unlistenClear: (() => void) | undefined;
+
+    void listenOverlayCorner((nextCorner) => {
+      if (active) {
+        setCorner(nextCorner);
+      }
+    }).then((fn) => {
+      if (!active) {
+        fn();
+      } else {
+        unlistenCorner = fn;
+      }
+    });
 
     void listenOverlaySummary((next) => {
       if (active) {
         setSummary(next);
       }
     }).then((fn) => {
-      unlistenSummary = fn;
+      if (!active) {
+        fn();
+      } else {
+        unlistenSummary = fn;
+      }
     });
 
     void listenOverlayClear(() => {
@@ -24,11 +46,16 @@ export function OverlayApp() {
         setSummary(null);
       }
     }).then((fn) => {
-      unlistenClear = fn;
+      if (!active) {
+        fn();
+      } else {
+        unlistenClear = fn;
+      }
     });
 
     return () => {
       active = false;
+      unlistenCorner?.();
       unlistenSummary?.();
       unlistenClear?.();
     };
@@ -38,8 +65,13 @@ export function OverlayApp() {
     return null;
   }
 
+  const isBottomCorner = corner === "bottom-left" || corner === "bottom-right";
+  const rootClassName = isBottomCorner
+    ? "overlay-root corner-bottom"
+    : "overlay-root corner-top";
+
   return (
-    <div className="overlay-root" role="status" aria-live="polite">
+    <div className={rootClassName} role="status" aria-live="polite">
       <div className={`overlay-card verdict-${summary.verdict}`}>
         <div className="overlay-top">
           <div className="overlay-verdict">
@@ -51,9 +83,25 @@ export function OverlayApp() {
         </div>
 
         <div className="overlay-meta">
-          <span>{summary.tier !== null ? `Tier ${summary.tier}` : "Tier unknown"}</span>
-          <span>|</span>
-          <span>{summary.profileName}</span>
+          <span className="overlay-meta-tier">
+            {summary.tier !== null ? `Tier ${summary.tier}` : "Tier unknown"}
+          </span>
+          {summary.itemName && (
+            <>
+              <span className="overlay-meta-sep" aria-hidden="true">
+                |
+              </span>
+              <span className="overlay-meta-item" title={summary.itemName}>
+                {summary.itemName}
+              </span>
+            </>
+          )}
+          <span className="overlay-meta-sep" aria-hidden="true">
+            |
+          </span>
+          <span className="overlay-meta-profile" title={summary.profileName}>
+            {summary.profileName}
+          </span>
           {summary.isDemo && <span className="overlay-pill">DEMO</span>}
           {summary.isUnverifiedPack && <span className="overlay-pill">UNVERIFIED</span>}
         </div>
@@ -67,8 +115,10 @@ export function OverlayApp() {
         )}
 
         <div className="overlay-footer">
-          <span>{summary.coverageLabel}</span>
-          {summary.moreReasonsCount > 0 && <span>+{summary.moreReasonsCount} more</span>}
+          <span className="overlay-footer-coverage">{summary.coverageLabel}</span>
+          {summary.moreReasonsCount > 0 && (
+            <span className="overlay-footer-more">+{summary.moreReasonsCount} more</span>
+          )}
         </div>
 
         <div className="overlay-timer" aria-hidden="true">

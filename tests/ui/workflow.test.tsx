@@ -159,32 +159,50 @@ describe("ExiLense UI workflows (EX-08, QA-05, QA-07, QA-08, QA-17)", () => {
     expect(screen.getByText(/Select or load a profile/i)).toBeInTheDocument();
   });
 
-  it("renders passive overlay summary with top 2 reasons and remainder count", async () => {
+  it("renders passive overlay summary with top 2 reasons, item name, and corner alignment", async () => {
     render(<OverlayApp />);
+    const sample = {
+      requestId: "ov-1",
+      profileName: "Duelist Bleed",
+      tier: 15,
+      itemName: "Blood Conduit",
+      verdict: "HIGH" as const,
+      score: 60,
+      topReasons: ["W2: Extra Chaos (+30)", "W3: Less Recovery (+20)"],
+      moreReasonsCount: 1,
+      coverageLabel: "2 of 2 modifier lines recognized",
+      isDemo: true,
+      isUnverifiedPack: true,
+      durationSec: 8 as const
+    };
+
     await act(async () => {
-      await showOverlaySummary(
-        {
-          requestId: "ov-1",
-          profileName: "Duelist Bleed",
-          tier: 15,
-          itemName: "Blood Conduit",
-          verdict: "HIGH",
-          score: 60,
-          topReasons: ["W2: Extra Chaos (+30)", "W3: Less Recovery (+20)"],
-          moreReasonsCount: 1,
-          coverageLabel: "2 of 2 modifier lines recognized",
-          isDemo: true,
-          isUnverifiedPack: true,
-          durationSec: 8
-        },
-        "top-right"
-      );
+      await showOverlaySummary(sample, "top-right");
     });
 
-    expect(await screen.findByText(/HIGH/)).toBeInTheDocument();
+    const topRoot = await screen.findByRole("status");
+    expect(topRoot).toHaveClass("overlay-root", "corner-top");
+    expect(topRoot).not.toHaveClass("corner-bottom");
+    expect(screen.getByText(/HIGH/)).toBeInTheDocument();
     expect(screen.getByText("60 / 100")).toBeInTheDocument();
     expect(screen.getByText("Tier 15")).toBeInTheDocument();
+    expect(screen.getByText("Blood Conduit")).toBeInTheDocument();
+    expect(screen.getByText("W2: Extra Chaos (+30)")).toBeInTheDocument();
+    expect(screen.getByText("W3: Less Recovery (+20)")).toBeInTheDocument();
     expect(screen.getByText("+1 more")).toBeInTheDocument();
+    expect(screen.getByText("DEMO")).toBeInTheDocument();
+    expect(screen.getByText("UNVERIFIED")).toBeInTheDocument();
+
+    await act(async () => {
+      await showOverlaySummary({ ...sample, requestId: "ov-2" }, "bottom-right");
+    });
+
+    const bottomRoot = screen.getByRole("status");
+    expect(bottomRoot).toHaveClass("overlay-root", "corner-bottom");
+    expect(bottomRoot).not.toHaveClass("corner-top");
+    expect(screen.getByText("Blood Conduit")).toBeInTheDocument();
+    expect(screen.getByText("Tier 15")).toBeInTheDocument();
+    expect(screen.getByText("W2: Extra Chaos (+30)")).toBeInTheDocument();
     expect(screen.getByText("DEMO")).toBeInTheDocument();
     expect(screen.getByText("UNVERIFIED")).toBeInTheDocument();
   });
