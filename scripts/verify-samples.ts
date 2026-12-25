@@ -3,20 +3,24 @@ import path from "node:path";
 import { DEMO_SAMPLES, DUELIST_DEMO_PROFILE } from "../src/domain/demoSamples";
 import { evaluate } from "../src/domain/evaluator";
 import { parseWaystoneText } from "../src/domain/parser";
-import { DEMO_RULE_PACK } from "../src/domain/rulesLoader";
-import type { IssueCode, ModId, Profile, RejectionCode, RulePack, Verdict } from "../src/domain/types";
+import {
+  DEMO_RULE_PACK,
+  POE2_1_0_1_RULE_PACK,
+  getRulePackForPatch
+} from "../src/domain/rulesLoader";
+import type { IssueCode, Profile, RejectionCode, RulePack, Verdict } from "../src/domain/types";
 
 export interface SampleInput { id: string; text: string; }
 export interface SampleAnnotation {
   expectedVerdict?: Verdict;
   expectedRejectionCode?: RejectionCode;
   expectedTier?: number | null;
-  expectedModIds?: ModId[];
+  expectedModIds?: string[];
   expectedIssues?: IssueCode[];
 }
 export interface SampleCheckRow {
   id: string; ok: boolean; verdict: Verdict; score: number | null;
-  rejectionCode: RejectionCode | null; tier: number | null; modIds: ModId[];
+  rejectionCode: RejectionCode | null; tier: number | null; modIds: string[];
   issues: IssueCode[]; recognizedUnique: number; totalCandidates: number; failures: string[];
 }
 export interface BatchReport {
@@ -72,6 +76,7 @@ export function verifySampleBatch(
         profile, mods: parsed.mods, issues: parsed.issues, lineRefs: parsed.lineRefs,
         totalCandidateLines: parsed.totalCandidateLines,
         recognizedUniqueModCount: parsed.recognizedUniqueModCount,
+        recognizedNeutralCount: parsed.recognizedNeutralCount,
         ruleVersion: parsed.ruleVersion
       }, pack);
       if (result.verdict === "REVIEW") reviewCount += 1;
@@ -110,11 +115,23 @@ export function formatBatchReport(report: BatchReport): string {
   return [...header, ...body].join("\n");
 }
 
+function resolveCliPack(args: string[], fallback: RulePack): RulePack {
+  const packArg = args.find((a) => a.startsWith("--pack="));
+  if (!packArg) return fallback;
+  const patchId = packArg.slice("--pack=".length);
+  const resolved = getRulePackForPatch(patchId);
+  if (!resolved) {
+    throw new Error(`Unknown rule pack "${patchId}".`);
+  }
+  return resolved;
+}
+
 function runCli(): number {
   const args = process.argv.slice(2);
   const strict = args.includes("--strict");
   if (args.includes("--demo")) {
-    const report = verifySampleBatch(DEMO_SAMPLES.map((s) => ({ id: s.id, text: s.text })));
+    const pack = resolveCliPack(args, DEMO_RULE_PACK);
+    const report = verifySampleBatch(DEMO_SAMPLES.map((s) => ({ id: s.id, text: s.text })), {}, pack);
     console.log(formatBatchReport(report));
     return report.mismatchCount > 0 || report.unsafeLowOnIncompleteCount > 0 ? 1 : 0;
   }
@@ -129,7 +146,8 @@ function runCli(): number {
   const annPath = path.join(targetDir, "annotations.json");
   const annotations = fs.existsSync(annPath) ? (JSON.parse(fs.readFileSync(annPath, "utf8")) as Record<string, SampleAnnotation>) : {};
   const samples = files.map((n) => ({ id: path.basename(n, ".txt"), text: fs.readFileSync(path.join(targetDir, n), "utf8") }));
-  const report = verifySampleBatch(samples, annotations);
+  const pack = resolveCliPack(args, POE2_1_0_1_RULE_PACK);
+  const report = verifySampleBatch(samples, annotations, pack);
   console.log(formatBatchReport(report));
   return report.mismatchCount > 0 || report.unsafeLowOnIncompleteCount > 0 ? 1 : 0;
 }
