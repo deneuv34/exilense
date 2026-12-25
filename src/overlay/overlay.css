@@ -37,33 +37,56 @@ body.overlay-body,
   width: 100%;
   max-width: 100%;
   overflow: hidden;
-  background: rgba(15, 22, 25, 0.96);
-  color: #eef4f5;
-  border: 2px solid #2f434a;
+  background: linear-gradient(180deg, rgba(26, 21, 16, 0.97) 0%, rgba(15, 12, 9, 0.97) 100%);
+  color: #ede3cf;
+  border: 2px solid #6e583b;
   border-radius: 10px;
   padding: 12px 14px 10px;
-  box-shadow: 0 3px 9px rgba(0, 0, 0, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(223, 186, 116, 0.16),
+    0 3px 9px rgba(0, 0, 0, 0.65);
 }
 
 .overlay-card.verdict-HIGH,
 .overlay-card.verdict-ERROR {
-  border-color: #ff9a9a;
+  border-color: #f79a92;
+}
+
+.overlay-card.verdict-HIGH .overlay-verdict,
+.overlay-card.verdict-ERROR .overlay-verdict {
+  color: #f79a92;
 }
 
 .overlay-card.verdict-CAUTION {
-  border-color: #ffd27d;
+  border-color: #f3c873;
+}
+
+.overlay-card.verdict-CAUTION .overlay-verdict {
+  color: #f3c873;
 }
 
 .overlay-card.verdict-LOW {
-  border-color: #8fe3b6;
+  border-color: #87dc9f;
+}
+
+.overlay-card.verdict-LOW .overlay-verdict {
+  color: #87dc9f;
 }
 
 .overlay-card.verdict-REVIEW {
-  border-color: #b8d3ff;
+  border-color: #a3c6ff;
+}
+
+.overlay-card.verdict-REVIEW .overlay-verdict {
+  color: #a3c6ff;
 }
 
 .overlay-card.verdict-AVOID {
-  border-color: #ffb4d6;
+  border-color: #e3a8ff;
+}
+
+.overlay-card.verdict-AVOID .overlay-verdict {
+  color: #e3a8ff;
 }
 
 .overlay-top {
@@ -84,6 +107,7 @@ body.overlay-body,
 .overlay-score {
   font-size: 16px;
   font-weight: 800;
+  color: #ede3cf;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   flex-shrink: 0;
@@ -92,7 +116,7 @@ body.overlay-body,
 .overlay-meta {
   margin-top: 4px;
   font-size: 12px;
-  color: #c7d6db;
+  color: #beb098;
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
@@ -106,6 +130,10 @@ body.overlay-body,
   flex-shrink: 0;
 }
 
+.overlay-meta-sep {
+  color: #6e583b;
+}
+
 .overlay-meta-item,
 .overlay-meta-profile {
   min-width: 0;
@@ -115,9 +143,15 @@ body.overlay-body,
   white-space: nowrap;
 }
 
+.overlay-meta-item {
+  color: #dfba74;
+  font-weight: 600;
+}
+
 .overlay-pill {
-  border: 1px solid #ffd27d;
-  color: #ffd27d;
+  background: #31230d;
+  border: 1px solid #f3c873;
+  color: #f3c873;
   border-radius: 999px;
   padding: 1px 6px;
   font-size: 10px;
@@ -132,7 +166,7 @@ body.overlay-body,
   list-style: none;
   font-size: 12px;
   line-height: 1.4;
-  color: #eef4f5;
+  color: #ede3cf;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -155,13 +189,13 @@ body.overlay-body,
   position: absolute;
   left: 0;
   top: 0;
-  color: #b6c8cd;
+  color: #c89b4f;
 }
 
 .overlay-footer {
   margin-top: 6px;
   font-size: 11px;
-  color: #b6c8cd;
+  color: #beb098;
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -176,6 +210,8 @@ body.overlay-body,
 }
 
 .overlay-footer-more {
+  color: #dfba74;
+  font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -184,7 +220,7 @@ body.overlay-body,
   margin-top: 8px;
   height: 3px;
   width: 100%;
-  background: #233339;
+  background: #241d15;
   border-radius: 999px;
   overflow: hidden;
 }
@@ -192,7 +228,7 @@ body.overlay-body,
 .overlay-timer-bar {
   height: 100%;
   width: 100%;
-  background: #66d2b6;
+  background: linear-gradient(90deg, #a67c37 0%, #dfba74 100%);
   transform-origin: left center;
   animation-name: shrink;
   animation-timing-function: linear;
