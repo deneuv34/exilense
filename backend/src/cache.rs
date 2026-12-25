@@ -349,6 +349,21 @@ impl CacheEngine {
             let is_429 = matches!(upstream.result, Err(AppError::RateLimited { .. }));
             self.record_rate_limit(rl, resource.policy_hint(), account_uuid, is_429)
                 .await;
+        } else if let Err(AppError::RateLimited {
+            retry_after_secs, ..
+        }) = &upstream.result
+        {
+            // Headerless 429 (e.g. edge/proxy throttling without X-Rate-Limit-* or Retry-After):
+            // persist a conservative fallback cooldown so subsequent requests back off locally.
+            let fallback_secs = (*retry_after_secs).max(1);
+            let _ = self
+                .store
+                .set_ex_max_ttl(
+                    &Self::global_rl_key(resource.policy_hint()),
+                    "1",
+                    fallback_secs,
+                )
+                .await;
         }
 
         let final_result = match upstream.result {

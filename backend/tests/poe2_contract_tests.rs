@@ -1294,6 +1294,148 @@ async fn concurrent_shorter_proactive_cooldown_never_shortens_longer_rate_limit_
 }
 
 #[tokio::test]
+async fn logout_during_inflight_refresh_never_recreates_session() {
+    let mock = MockServer::start().await;
+    let store = Arc::new(MemoryStore::new());
+    let store_dyn: Arc<dyn KeyValueStore> = store.clone();
+    let cfg = test_config(&mock.uri(), Some(default_oauth()), deterministic_ttl());
+    let app = build_router(AppState::build(cfg, store_dyn).unwrap());
+
+    // Issue a token that will trigger automatic refresh when /profile returns 401
+    let sid = authenticate_via_oauth(&app, &mock, "expiring_at", "inflight_rt", 3600).await;
+
+    Mock::given(method("GET"))
+        .and(path("/profile"))
+        .and(wm_header("authorization", "Bearer expiring_at"))
+        .respond_with(ResponseTemplate::new(401).set_body_json(json!({
+            "error": "invalid_token"
+        })))
+        .expect(1)
+        .mount(&mock)
+        .await;
+
+    // Delay refresh response so logout executes while refresh is in flight
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(body_string_contains("grant_type=refresh_token"))
+        .and(body_string_contains("refresh_token=inflight_rt"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_delay(Duration::from_millis(150))
+                .set_body_json(json!({
+                    "access_token": "recreated_attempt_at",
+                    "expires_in": 2419200,
+                    "token_type": "bearer",
+                    "refresh_token": "recreated_attempt_rt"
+                })),
+        )
+        .expect(1)
+        .mount(&mock)
+        .await;
+
+    // Allow best-effort revoke calls during logout
+    Mock::given(method("POST"))
+        .and(path("/oauth/token/revoke"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&mock)
+        .await;
+
+    let app_refresh = app.clone();
+    let sid_refresh = sid.clone();
+    let refresh_handle = tokio::spawn(async move {
+        app_refresh
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/poe2/profile")
+                    .header(header::AUTHORIZATION, format!("Bearer {sid_refresh}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    });
+
+    // Wait briefly so refresh_access_token is in flight, then log out
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    let logout_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/auth/logout")
+                .header(header::AUTHORIZATION, format!("Bearer {sid}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(logout_resp.status(), StatusCode::OK);
+
+    let refresh_resp = refresh_handle.await.unwrap();
+    assert_eq!(refresh_resp.status(), StatusCode::UNAUTHORIZED);
+    assert!(
+        store
+            .get(&format!("poe2:session:{sid}"))
+            .await
+            .unwrap()
+            .is_none(),
+        "in-flight token refresh must never recreate a logged-out session"
+    );
+}
+
+#[tokio::test]
+async fn headerless_429_records_fallback_cooldown_and_blocks_immediate_retries() {
+    let mock = MockServer::start().await;
+    let store: Arc<dyn KeyValueStore> = Arc::new(MemoryStore::new());
+    let cfg = test_config(&mock.uri(), Some(default_oauth()), deterministic_ttl());
+    let app = build_router(AppState::build(cfg, store).unwrap());
+
+    let sid = authenticate_via_oauth(&app, &mock, "hdrless_429_at", "hdrless_429_rt", 3600).await;
+
+    // Upstream returns 429 with NO X-Rate-Limit-* headers and NO Retry-After header
+    Mock::given(method("GET"))
+        .and(path("/character/poe2"))
+        .respond_with(ResponseTemplate::new(429))
+        .expect(1)
+        .mount(&mock)
+        .await;
+
+    let r1 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/poe2/characters")
+                .header(header::AUTHORIZATION, format!("Bearer {sid}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r1.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        r1.headers()
+            .get(header::RETRY_AFTER)
+            .and_then(|v| v.to_str().ok()),
+        Some("60")
+    );
+
+    // Second request must be blocked locally by the persisted 60s fallback cooldown (expect(1) above)
+    let r2 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/poe2/characters")
+                .header(header::AUTHORIZATION, format!("Bearer {sid}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r2.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(r2.headers().get(header::RETRY_AFTER).is_some());
+}
+
+#[tokio::test]
 async fn live_valkey_store_integration_when_env_configured() {
     let Ok(valkey_url) = std::env::var("TEST_VALKEY_URL") else {
         return;
@@ -1311,6 +1453,7 @@ async fn live_valkey_store_integration_when_env_configured() {
     let k2 = format!("{prefix}cache:a");
     let k3 = format!("{prefix}cache:b");
     let k_rl = format!("{prefix}rl");
+    let k_xx = format!("{prefix}session");
 
     store.set_ex(&k1, "nonce_val", 60).await.unwrap();
     assert!(store.ttl_secs(&k1).await.unwrap().unwrap_or(0) > 0);
@@ -1319,6 +1462,15 @@ async fn live_valkey_store_integration_when_env_configured() {
         Some("nonce_val")
     );
     assert_eq!(store.get(&k1).await.unwrap(), None);
+
+    // Verify atomic set_ex_if_exists (SET ... XX) on live Valkey
+    assert!(!store.set_ex_if_exists(&k_xx, "v1", 60).await.unwrap());
+    store.set_ex(&k_xx, "v1", 60).await.unwrap();
+    assert!(store.set_ex_if_exists(&k_xx, "v2", 60).await.unwrap());
+    assert_eq!(store.get(&k_xx).await.unwrap().as_deref(), Some("v2"));
+    store.del(&k_xx).await.unwrap();
+    assert!(!store.set_ex_if_exists(&k_xx, "v3", 60).await.unwrap());
+    assert_eq!(store.get(&k_xx).await.unwrap(), None);
 
     // Verify atomic set_ex_max_ttl on live Valkey: never shortens, only extends
     store.set_ex_max_ttl(&k_rl, "1", 600).await.unwrap();

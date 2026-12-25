@@ -239,7 +239,21 @@ impl SessionManager {
             updated_at: now,
         };
 
-        self.save_session(session_id, &updated).await?;
+        let encoded = serde_json::to_string(&updated)
+            .map_err(|err| AppError::Internal(format!("failed to encode session: {err}")))?;
+        let still_active = self
+            .store
+            .set_ex_if_exists(
+                &Self::session_key(session_id),
+                &encoded,
+                self.session_ttl_secs,
+            )
+            .await?;
+        if !still_active {
+            return Err(AppError::Unauthorized(
+                "session was logged out or expired during token refresh".to_string(),
+            ));
+        }
         Ok(updated)
     }
 

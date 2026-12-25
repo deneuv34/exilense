@@ -15,6 +15,14 @@ pub trait KeyValueStore: Send + Sync {
     /// or its remaining TTL is shorter than `ttl_secs`. Prevents concurrent shorter
     /// cooldowns from overwriting a longer GGG rate-limit lockout.
     async fn set_ex_max_ttl(&self, key: &str, value: &str, ttl_secs: u64) -> Result<(), AppError>;
+    /// Atomically updates `key` with expiration `ttl_secs` ONLY if `key` already exists (`SET ... XX`).
+    /// Returns `true` if updated, `false` if the key did not exist (e.g. session was logged out).
+    async fn set_ex_if_exists(
+        &self,
+        key: &str,
+        value: &str,
+        ttl_secs: u64,
+    ) -> Result<bool, AppError>;
     /// Atomically fetches and deletes a key (used for single-use OAuth CSRF state).
     async fn get_del(&self, key: &str) -> Result<Option<String>, AppError>;
     async fn del(&self, key: &str) -> Result<(), AppError>;
@@ -81,6 +89,26 @@ return 0
             .await
             .map(|_| ())
             .map_err(|err| AppError::Store(format!("Valkey atomic max-TTL script failed: {err}")))
+    }
+
+    async fn set_ex_if_exists(
+        &self,
+        key: &str,
+        value: &str,
+        ttl_secs: u64,
+    ) -> Result<bool, AppError> {
+        let mut conn = self.conn.clone();
+        let ttl = ttl_secs.max(1);
+        let res: Option<String> = redis::cmd("SET")
+            .arg(key)
+            .arg(value)
+            .arg("EX")
+            .arg(ttl)
+            .arg("XX")
+            .query_async(&mut conn)
+            .await
+            .map_err(|err| AppError::Store(format!("Valkey SET XX failed: {err}")))?;
+        Ok(res.is_some())
     }
 
     async fn get_del(&self, key: &str) -> Result<Option<String>, AppError> {
@@ -206,6 +234,28 @@ impl KeyValueStore for MemoryStore {
             }
         }
         Ok(())
+    }
+
+    async fn set_ex_if_exists(
+        &self,
+        key: &str,
+        value: &str,
+        ttl_secs: u64,
+    ) -> Result<bool, AppError> {
+        let mut guard = self.inner.write().await;
+        let now = Instant::now();
+        match guard.get(key) {
+            Some((_, existing_exp)) if *existing_exp > now => {
+                let expires_at = now + Duration::from_secs(ttl_secs.max(1));
+                guard.insert(key.to_string(), (value.to_string(), expires_at));
+                Ok(true)
+            }
+            Some(_) => {
+                guard.remove(key);
+                Ok(false)
+            }
+            None => Ok(false),
+        }
     }
 
     async fn get_del(&self, key: &str) -> Result<Option<String>, AppError> {
