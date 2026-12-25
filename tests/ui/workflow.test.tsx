@@ -12,17 +12,18 @@ describe("ExiLense UI workflows (EX-08, QA-05, QA-07, QA-08, QA-17)", () => {
     resetMockIpcState();
   });
 
-  it("does not analyze on focus and clears raw paste buffer after manual Analyze", async () => {
+  it("does not analyze on focus, defaults to PoE 2 1.0.1 EN, and clears raw paste buffer after manual Analyze", async () => {
     const user = userEvent.setup();
     render(<App />);
 
     await screen.findByRole("heading", { name: "ExiLense" });
-    const textarea = screen.getByLabelText("Waystone text input") as HTMLTextAreaElement;
+    expect(screen.getByText("BETA 1.0.1-BETA.1")).toBeInTheDocument();
+    expect(screen.getByLabelText("Game patch")).toHaveValue("poe2-1.0.1-en");
 
+    const textarea = screen.getByLabelText("Waystone text input") as HTMLTextAreaElement;
     await user.click(textarea);
     expect(screen.getByText(/Select or load a profile/i)).toBeInTheDocument();
 
-    // Load demo profile via Profiles tab first
     await user.click(screen.getByRole("tab", { name: /Profiles/i }));
     await user.click(screen.getByRole("button", { name: "Try Demo Profile" }));
     await user.click(screen.getByRole("tab", { name: "Analyze" }));
@@ -40,12 +41,42 @@ describe("ExiLense UI workflows (EX-08, QA-05, QA-07, QA-08, QA-17)", () => {
     expect(input.value).toBe("");
   });
 
-  it("renders DEMO badge across verdicts and routes unverified 1.0.1 patch to REVIEW", async () => {
+  it("scores real PoE 2 1.0.1 EN Waystones, renders extended rule labels, and routes poe2-next-unverified to REVIEW", async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole("button", { name: /DEMO: HIGH/i }));
+    await user.click(screen.getByRole("tab", { name: /Profiles/i }));
+    await user.click(screen.getByRole("button", { name: "Try Demo Profile" }));
+    await user.click(screen.getByRole("tab", { name: "Analyze" }));
+
+    const realWaystone = [
+      "Item Class: Waystones",
+      "Rarity: Magic",
+      "Waystone (Tier 7) of Overpowering",
+      "--------",
+      "Monster Level: 71",
+      "--------",
+      "Monster have 92% increased Elemental Ailment Application",
+      "--------",
+      "Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once."
+    ].join("\n");
+
+    const input = screen.getByLabelText("Waystone text input");
+    await user.click(input);
+    await user.paste(realWaystone);
+    await user.click(screen.getByRole("button", { name: "Analyze" }));
+
     let region = await screen.findByRole("region", { name: "Analysis result" });
+    expect(within(region).getByText(/CAUTION/)).toBeInTheDocument();
+    expect(within(region).getByText("25 / 100")).toBeInTheDocument();
+    expect(within(region).getByText("Waystone Tier 7")).toBeInTheDocument();
+    expect(within(region).getByText("1 of 1 modifier line recognized")).toBeInTheDocument();
+    expect(
+      within(region).getByText("Increased monster Elemental Ailment Application")
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /DEMO: HIGH/i }));
+    region = await screen.findByRole("region", { name: "Analysis result" });
     expect(within(region).getByText("DEMO")).toBeInTheDocument();
     expect(within(region).getByText("60 / 100")).toBeInTheDocument();
 
@@ -69,11 +100,18 @@ describe("ExiLense UI workflows (EX-08, QA-05, QA-07, QA-08, QA-17)", () => {
     expect(within(region).getByText(/ERROR/)).toBeInTheDocument();
     expect(within(region).getByText("NOT_WAYSTONE")).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText("Game patch"), "poe2-1.0.1-en");
+    await user.selectOptions(screen.getByLabelText("Game patch"), "poe2-next-unverified");
+    expect(screen.getByText("UNVERIFIED PATCH")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /DEMO: HIGH/i }));
     region = await screen.findByRole("region", { name: "Analysis result" });
     expect(within(region).getByText(/REVIEW/)).toBeInTheDocument();
     expect(within(region).getByText("NO SCORE")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Game patch"), "0.1-demo");
+    expect(screen.getByText("UNVERIFIED 0.1-DEMO")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "About" }));
+    expect(screen.getByText("Rule pack: 0.1-demo")).toBeInTheDocument();
+    expect(screen.getByText("Status: unverified_demo")).toBeInTheDocument();
   });
 
   it("creates a profile, displays QA-08 Defence Analyzer gaps, and clears stale results on switch", async () => {
@@ -112,42 +150,59 @@ describe("ExiLense UI workflows (EX-08, QA-05, QA-07, QA-08, QA-17)", () => {
 
     await user.click(screen.getByRole("tab", { name: "Analyze" }));
     await user.click(screen.getByRole("button", { name: /DEMO: AVOID Trigger/i }));
-    let region = await screen.findByRole("region", { name: "Analysis result" });
+    const region = await screen.findByRole("region", { name: "Analysis result" });
     expect(within(region).getByText(/AVOID/)).toBeInTheDocument();
 
-    // Switching profile clears previous result
     await user.click(screen.getByRole("tab", { name: /Profiles/i }));
     await user.click(screen.getByRole("button", { name: "Try Demo Profile" }));
     await user.click(screen.getByRole("tab", { name: "Analyze" }));
     expect(screen.getByText(/Select or load a profile/i)).toBeInTheDocument();
   });
 
-  it("renders passive overlay summary with top 2 reasons and remainder count", async () => {
+  it("renders passive overlay summary with top 2 reasons, item name, and corner alignment", async () => {
     render(<OverlayApp />);
+    const sample = {
+      requestId: "ov-1",
+      profileName: "Duelist Bleed",
+      tier: 15,
+      itemName: "Blood Conduit",
+      verdict: "HIGH" as const,
+      score: 60,
+      topReasons: ["W2: Extra Chaos (+30)", "W3: Less Recovery (+20)"],
+      moreReasonsCount: 1,
+      coverageLabel: "2 of 2 modifier lines recognized",
+      isDemo: true,
+      isUnverifiedPack: true,
+      durationSec: 8 as const
+    };
+
     await act(async () => {
-      await showOverlaySummary(
-        {
-          requestId: "ov-1",
-          profileName: "Duelist Bleed",
-          tier: 15,
-          itemName: "Blood Conduit",
-          verdict: "HIGH",
-          score: 60,
-          topReasons: ["W2: Extra Chaos (+30)", "W3: Less Recovery (+20)"],
-          moreReasonsCount: 1,
-          coverageLabel: "2 of 2 modifier lines recognized",
-          isDemo: true,
-          isUnverifiedPack: true,
-          durationSec: 8
-        },
-        "top-right"
-      );
+      await showOverlaySummary(sample, "top-right");
     });
 
-    expect(await screen.findByText(/HIGH/)).toBeInTheDocument();
+    const topRoot = await screen.findByRole("status");
+    expect(topRoot).toHaveClass("overlay-root", "corner-top");
+    expect(topRoot).not.toHaveClass("corner-bottom");
+    expect(screen.getByText(/HIGH/)).toBeInTheDocument();
     expect(screen.getByText("60 / 100")).toBeInTheDocument();
     expect(screen.getByText("Tier 15")).toBeInTheDocument();
+    expect(screen.getByText("Blood Conduit")).toBeInTheDocument();
+    expect(screen.getByText("W2: Extra Chaos (+30)")).toBeInTheDocument();
+    expect(screen.getByText("W3: Less Recovery (+20)")).toBeInTheDocument();
     expect(screen.getByText("+1 more")).toBeInTheDocument();
+    expect(screen.getByText("DEMO")).toBeInTheDocument();
+    expect(screen.getByText("UNVERIFIED")).toBeInTheDocument();
+
+    await act(async () => {
+      await showOverlaySummary({ ...sample, requestId: "ov-2" }, "bottom-right");
+    });
+
+    const bottomRoot = screen.getByRole("status");
+    expect(bottomRoot).toHaveClass("overlay-root", "corner-bottom");
+    expect(bottomRoot).not.toHaveClass("corner-top");
+    expect(screen.getByText("Blood Conduit")).toBeInTheDocument();
+    expect(screen.getByText("Tier 15")).toBeInTheDocument();
+    expect(screen.getByText("W2: Extra Chaos (+30)")).toBeInTheDocument();
     expect(screen.getByText("DEMO")).toBeInTheDocument();
     expect(screen.getByText("UNVERIFIED")).toBeInTheDocument();
   });

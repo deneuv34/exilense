@@ -5,6 +5,7 @@ import {
   type SampleAnnotation
 } from "../../scripts/verify-samples";
 import { DEMO_SAMPLES } from "../../src/domain/demoSamples";
+import { POE2_1_0_1_RULE_PACK } from "../../src/domain/rulesLoader";
 
 describe("EX-15/QA-22 sanitized sample verifier", () => {
   it("verifies demo samples with annotations and never leaks raw text or item names", () => {
@@ -119,6 +120,49 @@ describe("EX-15/QA-22 sanitized sample verifier", () => {
       issues: [],
       recognizedUnique: 1,
       totalCandidates: 1
+    });
+  });
+
+  it("verifies PoE 2 1.0.1 Waystone samples with extended rule IDs and neutral modifiers", () => {
+    const sampleText = [
+      "Item Class: Waystones",
+      "Rarity: Magic",
+      "Waystone (Tier 7) of Overpowering",
+      "--------",
+      "Monster Level: 71",
+      "Revives Available: 4",
+      "--------",
+      "Item Level: 71",
+      "--------",
+      "Monster have 92% increased Elemental Ailment Application",
+      "Area contains 3 additional packs of Undead"
+    ].join("\n");
+
+    const report = verifySampleBatch(
+      [{ id: "D02", text: sampleText }],
+      {
+        D02: {
+          expectedVerdict: "CAUTION",
+          expectedTier: 7,
+          expectedModIds: ["E6"],
+          expectedIssues: []
+        }
+      },
+      POE2_1_0_1_RULE_PACK
+    );
+
+    expect(report.completeCount).toBe(1);
+    expect(report.mismatchCount).toBe(0);
+    expect(report.unsafeLowOnIncompleteCount).toBe(0);
+    expect(report.rows[0]).toMatchObject({
+      id: "D02",
+      ok: true,
+      verdict: "CAUTION",
+      score: 25,
+      tier: 7,
+      modIds: ["E6"],
+      recognizedUnique: 2,
+      totalCandidates: 2
     });
   });
 });

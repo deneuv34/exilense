@@ -1,7 +1,18 @@
 import pkg from "../../../package.json";
-import { DEMO_RULE_PACK } from "../../domain/rulesLoader";
+import type { RulePack } from "../../domain/types";
 
-export function AboutPanel() {
+interface AboutPanelProps {
+  rulePack: RulePack | null;
+}
+
+export function AboutPanel({ rulePack }: AboutPanelProps) {
+  const ruleVersion = rulePack ? rulePack.ruleVersion : "unverified";
+  const status = rulePack ? rulePack.status : "unverified";
+  const locale = rulePack ? rulePack.locale.toUpperCase() : "EN";
+  const sourceNote = rulePack
+    ? rulePack.sourceNote
+    : "No verified rule pack is loaded for the selected patch. Waystone analysis is routed to REVIEW without a score (F13).";
+
   return (
     <div className="stack" style={{ gap: 16 }}>
       <section className="card stack">
@@ -14,13 +25,15 @@ export function AboutPanel() {
           assist manual decision making.
         </p>
         <div className="row">
-          <span className="pill">Rule pack: {DEMO_RULE_PACK.ruleVersion}</span>
-          <span className="pill pill-warn">Status: {DEMO_RULE_PACK.status}</span>
-          <span className="pill">Locale: EN</span>
+          <span className="pill">Rule pack: {ruleVersion}</span>
+          <span className={status === "verified" ? "pill pill-ok" : "pill pill-warn"}>
+            Status: {status}
+          </span>
+          <span className="pill">Locale: {locale}</span>
           <span className="pill">Target: Windows 11 x64</span>
         </div>
         <p className="muted" style={{ margin: 0 }}>
-          {DEMO_RULE_PACK.sourceNote}
+          {sourceNote}
         </p>
       </section>
 

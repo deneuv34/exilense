@@ -2,7 +2,10 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::{Emitter, PhysicalPosition, WebviewWindow};
+use tauri::{Emitter, LogicalSize, PhysicalPosition, PhysicalSize, WebviewWindow};
+
+pub const OVERLAY_LOGICAL_WIDTH: f64 = 448.0;
+pub const OVERLAY_LOGICAL_HEIGHT: f64 = 320.0;
 
 const ALLOWED_VERDICTS: &[&str] = &["ERROR", "REVIEW", "AVOID", "HIGH", "CAUTION", "LOW"];
 const ALLOWED_DURATIONS: &[u32] = &[4, 8, 15];
@@ -147,6 +150,7 @@ pub fn configure_passive_overlay(window: &WebviewWindow) {
 
 pub fn show_passive_overlay(
     window: &WebviewWindow,
+    anchor_window: Option<&WebviewWindow>,
     corner: OverlayCorner,
     summary: OverlaySummary,
     timer_state: &OverlayTimerState,
@@ -154,39 +158,39 @@ pub fn show_passive_overlay(
     summary.validate()?;
     configure_passive_overlay(window);
 
-    let monitor = window
-        .current_monitor()
-        .ok()
-        .flatten()
+    let monitor = anchor_window
+        .and_then(|w| w.current_monitor().ok().flatten())
+        .or_else(|| window.current_monitor().ok().flatten())
         .or_else(|| window.primary_monitor().ok().flatten());
 
     if let Some(mon) = monitor {
-        let pos = mon.position();
-        let size = mon.size();
+        let work_area = mon.work_area();
         let scale = mon.scale_factor();
-        let ov_size = window.outer_size().unwrap_or(tauri::PhysicalSize {
-            width: (420.0 * scale) as u32,
-            height: (240.0 * scale) as u32,
-        });
+        let ov_width = (OVERLAY_LOGICAL_WIDTH * scale).round() as u32;
+        let ov_height = (OVERLAY_LOGICAL_HEIGHT * scale).round() as u32;
         let margin = (24.0 * scale).round() as i32;
         let (x, y) = compute_overlay_position(
             MonitorWorkArea {
-                x: pos.x,
-                y: pos.y,
-                width: size.width,
-                height: size.height,
+                x: work_area.position.x,
+                y: work_area.position.y,
+                width: work_area.size.width,
+                height: work_area.size.height,
             },
             OverlaySize {
-                width: ov_size.width,
-                height: ov_size.height,
+                width: ov_width,
+                height: ov_height,
             },
             corner,
             margin,
         );
         let _ = window.set_position(PhysicalPosition::new(x, y));
+        let _ = window.set_size(PhysicalSize::new(ov_width, ov_height));
+    } else {
+        let _ = window.set_size(LogicalSize::new(OVERLAY_LOGICAL_WIDTH, OVERLAY_LOGICAL_HEIGHT));
     }
 
     let duration_sec = summary.duration_sec;
+    let _ = window.emit("overlay-corner", corner);
     window
         .emit("overlay-summary", summary)
         .map_err(|err| err.to_string())?;
@@ -244,8 +248,8 @@ mod tests {
                 height: h,
             };
             let ov = OverlaySize {
-                width: (420.0 * scale) as u32,
-                height: (240.0 * scale) as u32,
+                width: (OVERLAY_LOGICAL_WIDTH * scale).round() as u32,
+                height: (OVERLAY_LOGICAL_HEIGHT * scale).round() as u32,
             };
             let margin = (24.0 * scale).round() as i32;
 
@@ -260,6 +264,51 @@ mod tests {
     }
 
     #[test]
+    fn keeps_overlay_inside_offset_work_area_and_above_taskbar() {
+        let area = MonitorWorkArea {
+            x: 1920,
+            y: 40,
+            width: 1920,
+            height: 1000,
+        };
+        let ov = OverlaySize {
+            width: OVERLAY_LOGICAL_WIDTH as u32,
+            height: OVERLAY_LOGICAL_HEIGHT as u32,
+        };
+        let margin = 24;
+
+        for corner in [
+            OverlayCorner::TopLeft,
+            OverlayCorner::TopRight,
+            OverlayCorner::BottomLeft,
+            OverlayCorner::BottomRight,
+        ] {
+            let (x, y) = compute_overlay_position(area, ov, corner, margin);
+            assert!(x >= area.x);
+            assert!(x + ov.width as i32 <= area.x + area.width as i32);
+            assert!(y >= area.y);
+            assert!(y + ov.height as i32 <= area.y + area.height as i32);
+        }
+
+        let (br_x, br_y) = compute_overlay_position(area, ov, OverlayCorner::BottomRight, margin);
+        assert_eq!(br_x, 1920 + 1920 - OVERLAY_LOGICAL_WIDTH as i32 - margin);
+        assert_eq!(br_y, 40 + 1000 - OVERLAY_LOGICAL_HEIGHT as i32 - margin);
+
+        let clamped = compute_overlay_position(
+            MonitorWorkArea {
+                x: -1280,
+                y: 48,
+                width: 320,
+                height: 200,
+            },
+            ov,
+            OverlayCorner::BottomRight,
+            margin,
+        );
+        assert_eq!(clamped, (-1280, 48));
+    }
+
+    #[test]
     fn clamps_position_when_overlay_exceeds_small_monitor() {
         let pos = compute_overlay_position(
             MonitorWorkArea {
@@ -269,8 +318,8 @@ mod tests {
                 height: 200,
             },
             OverlaySize {
-                width: 420,
-                height: 240,
+                width: OVERLAY_LOGICAL_WIDTH as u32,
+                height: OVERLAY_LOGICAL_HEIGHT as u32,
             },
             OverlayCorner::BottomRight,
             24,

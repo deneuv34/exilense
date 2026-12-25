@@ -193,7 +193,7 @@ pub fn show_overlay_summary(
 ) -> Result<(), String> {
     require_main_window(&window)?;
     if let Some(overlay) = app.get_webview_window("overlay") {
-        show_passive_overlay(&overlay, corner, summary, &state.overlay_timer)?;
+        show_passive_overlay(&overlay, Some(&window), corner, summary, &state.overlay_timer)?;
     }
     Ok(())
 }

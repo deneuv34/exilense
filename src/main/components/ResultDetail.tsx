@@ -1,4 +1,4 @@
-import { CONTRIBUTION_LABELS, type AnalysisResult, type ContributionId } from "../../domain/types";
+import type { AnalysisResult } from "../../domain/types";
 import {
   formatDecimal,
   formatNumber,
@@ -82,9 +82,6 @@ export function ResultDetail({ state }: ResultDetailProps) {
   }
 
   const { result } = state;
-  const contributionRows = (Object.entries(result.contributions) as Array<[ContributionId, number]>).sort(
-    ([aId, aPts], [bId, bPts]) => (bPts !== aPts ? bPts - aPts : aId.localeCompare(bId))
-  );
 
   return (
     <section className="card stack" aria-live="polite" aria-label="Analysis result">
@@ -122,7 +119,7 @@ export function ResultDetail({ state }: ResultDetailProps) {
         </ol>
       </div>
 
-      {contributionRows.length > 0 && (
+      {result.contributionDetails.length > 0 && (
         <div>
           <h3 style={{ fontSize: 13, margin: "0 0 6px" }}>Contribution breakdown</h3>
           <table className="data-table">
@@ -134,13 +131,13 @@ export function ResultDetail({ state }: ResultDetailProps) {
               </tr>
             </thead>
             <tbody>
-              {contributionRows.map(([id, pts]) => (
+              {result.contributionDetails.map(({ id, label, points }) => (
                 <tr key={id}>
                   <td>
                     <strong>{id}</strong>
                   </td>
-                  <td>{CONTRIBUTION_LABELS[id]}</td>
-                  <td className="num">+{pts}</td>
+                  <td>{label}</td>
+                  <td className="num">+{points}</td>
                 </tr>
               ))}
             </tbody>

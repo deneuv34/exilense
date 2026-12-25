@@ -113,7 +113,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             active_profile_id: None,
-            game_patch: "0.1-demo".to_string(),
+            game_patch: "poe2-1.0.1-en".to_string(),
             display_mode: "overlay".to_string(),
             shortcut: "Alt+D".to_string(),
             corner: "top-right".to_string(),
@@ -270,7 +270,7 @@ fn init_schema(conn: &mut Connection) -> Result<(), DbError> {
 
         INSERT OR IGNORE INTO settings (
             id, active_profile_id, game_patch, display_mode, shortcut, corner, duration_sec, onboarding_dismissed
-        ) VALUES (1, NULL, '0.1-demo', 'overlay', 'Alt+D', 'top-right', 8, 0);
+        ) VALUES (1, NULL, 'poe2-1.0.1-en', 'overlay', 'Alt+D', 'top-right', 8, 0);
 
         PRAGMA user_version = 1;
         ",

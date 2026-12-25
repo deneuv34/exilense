@@ -2,8 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { DUELIST_DEMO_PROFILE, type DemoSample } from "../domain/demoSamples";
 import { evaluate, mapSummary } from "../domain/evaluator";
 import { parseWaystoneText } from "../domain/parser";
-import { DEMO_RULE_PACK } from "../domain/rulesLoader";
-import type { Profile } from "../domain/types";
+import {
+  DEFAULT_PATCH_ID,
+  POE2_1_0_1_RULE_PACK,
+  getRulePackForPatch
+} from "../domain/rulesLoader";
+import type { Profile, RulePack } from "../domain/types";
 import {
   completeHotkeyRequest,
   deleteProfile,
@@ -44,13 +48,26 @@ const DETAIL_TTL_MS = 15 * 60 * 1_000;
 
 const INITIAL_SETTINGS: AppSettings = {
   activeProfileId: null,
-  gamePatch: "0.1-demo",
+  gamePatch: DEFAULT_PATCH_ID,
   displayMode: "overlay",
   shortcut: "Alt+D",
   corner: "top-right",
   durationSec: 8,
   onboardingDismissed: false
 };
+
+function formatPackBadge(pack: RulePack | null): string {
+  if (!pack) {
+    return "UNVERIFIED PATCH";
+  }
+  if (pack.status === "provisional") {
+    return `BETA ${pack.ruleVersion.toUpperCase()}`;
+  }
+  if (pack.status === "verified") {
+    return `VERIFIED ${pack.ruleVersion.toUpperCase()}`;
+  }
+  return `UNVERIFIED ${pack.ruleVersion.toUpperCase()}`;
+}
 
 export function App() {
   const [tab, setTab] = useState<ActiveTab>("analyze");
@@ -82,6 +99,7 @@ export function App() {
   const activeProfile =
     profiles.find((p) => p.id === settings.activeProfileId) ?? null;
   const effectiveProfile = demoProfile ?? activeProfile;
+  const activePack = getRulePackForPatch(settings.gamePatch);
 
   const effectiveProfileRef = useRef<Profile | null>(effectiveProfile);
   const settingsRef = useRef<AppSettings>(settings);
@@ -189,7 +207,11 @@ export function App() {
       }, ANALYSIS_TIMEOUT_MS);
 
       try {
-        const parsed = parseWaystoneText(rawText, DEMO_RULE_PACK);
+        const selectedPack = getRulePackForPatch(snapshotPatch);
+        const parsePack = selectedPack ?? POE2_1_0_1_RULE_PACK;
+        const isUnverifiedPatch = selectedPack === null;
+        const isUnverifiedPack = isUnverifiedPatch || parsePack.status !== "verified";
+        const parsed = parseWaystoneText(rawText, parsePack);
 
         if (activeRequestIdRef.current !== reqId) {
           return;
@@ -222,7 +244,7 @@ export function App() {
                 moreReasonsCount: 0,
                 coverageLabel: "No evaluable modifiers found.",
                 isDemo: options.isDemo,
-                isUnverifiedPack: true,
+                isUnverifiedPack,
                 durationSec: currentSettings.durationSec
               },
               currentSettings.corner
@@ -232,7 +254,6 @@ export function App() {
         }
 
         const issues = [...parsed.issues];
-        const isUnverifiedPatch = snapshotPatch !== "0.1-demo";
         if (isUnverifiedPatch && !issues.includes("PATCH_UNVERIFIED")) {
           issues.push("PATCH_UNVERIFIED");
         }
@@ -255,18 +276,18 @@ export function App() {
             },
             mods: parsed.mods,
             issues,
-            ruleVersion: DEMO_RULE_PACK.ruleVersion,
+            ruleVersion: parsePack.ruleVersion,
             lineRefs: parsed.lineRefs,
             totalCandidateLines: parsed.totalCandidateLines,
-            recognizedUniqueModCount: parsed.recognizedUniqueModCount
+            recognizedUniqueModCount: parsed.recognizedUniqueModCount,
+            recognizedNeutralCount: parsed.recognizedNeutralCount
           },
-          DEMO_RULE_PACK
+          parsePack
         );
 
         clearTimers();
         inFlightRef.current = false;
 
-        const isUnverifiedPack = DEMO_RULE_PACK.status !== "verified" || isUnverifiedPatch;
         setAnalysis({
           status: "done",
           requestId: reqId,
@@ -401,7 +422,7 @@ export function App() {
       moreReasonsCount: 1,
       coverageLabel: "2 of 2 modifier lines recognized",
       isDemo: true,
-      isUnverifiedPack: true,
+      isUnverifiedPack: activePack === null || activePack.status !== "verified",
       durationSec: settings.durationSec
     };
     await showOverlaySummary(sample, settings.corner);
@@ -420,7 +441,9 @@ export function App() {
           </div>
         </div>
         <div className="header-badges">
-          <span className="pill pill-warn">UNVERIFIED 0.1-DEMO</span>
+          <span className={activePack?.status === "verified" ? "pill pill-ok" : "pill pill-warn"}>
+            {formatPackBadge(activePack)}
+          </span>
           <span className={hotkeyStatus.enabled ? "pill pill-ok" : "pill"}>
             Hotkey: {hotkeyStatus.enabled ? "ON (session)" : "OFF"}
           </span>
@@ -539,12 +562,15 @@ export function App() {
           />
         )}
 
-        {tab === "about" && <AboutPanel />}
+        {tab === "about" && <AboutPanel rulePack={activePack} />}
       </main>
 
       <footer className="app-footer">
         <span>Independent tool. Not affiliated with or endorsed by Grinding Gear Games.</span>
-        <span>Offline MVP · Rules {DEMO_RULE_PACK.ruleVersion} · Windows 11 x64 target</span>
+        <span>
+          Offline MVP · Rules {activePack ? activePack.ruleVersion : "unverified"} · Windows 11 x64
+          target
+        </span>
       </footer>
     </div>
   );

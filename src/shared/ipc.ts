@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { DEFAULT_PATCH_ID } from "../domain/rulesLoader";
 import type {
   DisplayMode,
   OverlayCorner,
@@ -75,12 +76,13 @@ interface MockState {
   settings: AppSettings;
   hotkey: HotkeyStatus;
   overlayListeners: Set<(summary: OverlaySummary) => void>;
+  overlayCornerListeners: Set<(corner: OverlayCorner) => void>;
   overlayClearListeners: Set<() => void>;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
   activeProfileId: null,
-  gamePatch: "0.1-demo",
+  gamePatch: DEFAULT_PATCH_ID,
   displayMode: "overlay",
   shortcut: "Alt+D",
   corner: "top-right",
@@ -99,6 +101,7 @@ const mockState: MockState = {
     lastError: null
   },
   overlayListeners: new Set(),
+  overlayCornerListeners: new Set(),
   overlayClearListeners: new Set()
 };
 
@@ -120,6 +123,7 @@ export function resetMockIpcState(): void {
     lastError: null
   };
   mockState.overlayListeners.clear();
+  mockState.overlayCornerListeners.clear();
   mockState.overlayClearListeners.clear();
 }
 
@@ -298,6 +302,9 @@ export async function showOverlaySummary(
     await invoke("show_overlay_summary", { summary, corner });
     return;
   }
+  for (const fn of mockState.overlayCornerListeners) {
+    fn(corner);
+  }
   for (const fn of mockState.overlayListeners) {
     fn(summary);
   }
@@ -349,6 +356,18 @@ export async function listenOverlaySummary(
   mockState.overlayListeners.add(handler);
   return () => {
     mockState.overlayListeners.delete(handler);
+  };
+}
+
+export async function listenOverlayCorner(
+  handler: (corner: OverlayCorner) => void
+): Promise<UnlistenFn> {
+  if (isTauriRuntime()) {
+    return listen<OverlayCorner>("overlay-corner", (evt) => handler(evt.payload));
+  }
+  mockState.overlayCornerListeners.add(handler);
+  return () => {
+    mockState.overlayCornerListeners.delete(handler);
   };
 }
 

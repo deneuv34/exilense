@@ -1,24 +1,28 @@
 :root {
   color-scheme: dark;
-  --bg: #0f1619;
-  --panel: #162126;
-  --panel-alt: #1b2a30;
-  --border: #2f434a;
-  --text: #eef4f5;
-  --text-muted: #b6c8cd;
-  --accent: #66d2b6;
-  --accent-text: #0b1613;
-  --danger: #ff9a9a;
-  --danger-bg: #3b1d20;
-  --warn: #ffd27d;
-  --warn-bg: #372a12;
-  --ok: #8fe3b6;
-  --ok-bg: #143226;
-  --review: #b8d3ff;
-  --review-bg: #182b47;
-  --avoid: #ffb4d6;
-  --avoid-bg: #3b192b;
-  --focus: #8ce9d1;
+  --bg: #0c0a08;
+  --panel: #16120e;
+  --panel-alt: #201a14;
+  --input-bg: #0f0c09;
+  --border: #443726;
+  --border-strong: #6e583b;
+  --text: #ede3cf;
+  --text-muted: #beb098;
+  --accent: #c89b4f;
+  --accent-hover: #d8ad62;
+  --accent-bright: #dfba74;
+  --accent-text: #120d07;
+  --danger: #f79a92;
+  --danger-bg: #351314;
+  --warn: #f3c873;
+  --warn-bg: #31230d;
+  --ok: #87dc9f;
+  --ok-bg: #12291a;
+  --review: #a3c6ff;
+  --review-bg: #13223a;
+  --avoid: #e3a8ff;
+  --avoid-bg: #2c153b;
+  --focus: #e6c27a;
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -28,7 +32,8 @@
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: linear-gradient(180deg, #16110d 0%, var(--bg) 280px);
+  background-color: var(--bg);
   color: var(--text);
   font-size: 14px;
   line-height: 1.5;
@@ -51,33 +56,41 @@ body {
   justify-content: space-between;
   gap: 16px;
   padding: 14px 20px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, #1a1510 0%, #14100c 100%);
+  border-bottom: 1px solid var(--border-strong);
+  box-shadow: inset 0 1px 0 rgba(223, 186, 116, 0.14);
   flex-wrap: wrap;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .brand-mark {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   border: 2px solid var(--accent);
+  background: radial-gradient(circle at 35% 30%, #2d2215 0%, #15100a 72%);
   display: grid;
   place-items: center;
+  font-family: Georgia, "Times New Roman", serif;
   font-weight: 700;
-  font-size: 13px;
-  color: var(--accent);
+  font-size: 14px;
+  color: var(--accent-bright);
+  box-shadow:
+    0 0 10px rgba(200, 155, 79, 0.25),
+    inset 0 1px 0 rgba(223, 186, 116, 0.35);
 }
 
 .brand-title {
   margin: 0;
-  font-size: 18px;
-  letter-spacing: 0.01em;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  color: var(--accent-bright);
 }
 
 .brand-sub {
@@ -103,7 +116,7 @@ body {
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   background: var(--panel-alt);
   color: var(--text);
 }
@@ -137,6 +150,7 @@ body {
 .tab-btn {
   appearance: none;
   border: 1px solid transparent;
+  border-top: 2px solid transparent;
   border-bottom: none;
   border-radius: 8px 8px 0 0;
   background: transparent;
@@ -145,12 +159,25 @@ body {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.tab-btn:hover {
+  color: var(--text);
+  background: rgba(200, 155, 79, 0.08);
 }
 
 .tab-btn[aria-selected="true"] {
-  background: var(--panel);
-  color: var(--text);
+  background: linear-gradient(180deg, #211a13 0%, var(--panel) 100%);
+  color: var(--accent-bright);
   border-color: var(--border);
+  border-top: 2px solid var(--accent);
+  box-shadow: inset 0 1px 0 rgba(223, 186, 116, 0.16);
+  margin-bottom: -1px;
+  padding-bottom: 10px;
 }
 
 .main-content {
@@ -177,16 +204,21 @@ body {
 }
 
 .card {
-  background: var(--panel);
+  background: linear-gradient(180deg, #1a1510 0%, #14100c 100%);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 16px;
+  box-shadow:
+    inset 0 1px 0 rgba(223, 186, 116, 0.14),
+    0 4px 16px rgba(0, 0, 0, 0.36);
 }
 
 .card-title {
   margin: 0 0 10px;
   font-size: 15px;
   font-weight: 700;
+  color: var(--accent-bright);
+  letter-spacing: 0.01em;
 }
 
 .muted {
@@ -197,8 +229,9 @@ body {
 .banner {
   border-radius: 8px;
   padding: 12px 14px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   background: var(--panel-alt);
+  box-shadow: inset 0 1px 0 rgba(223, 186, 116, 0.1);
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -242,13 +275,34 @@ input[type="text"],
 input[type="number"],
 select,
 textarea {
-  background: var(--bg);
+  background: var(--input-bg);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 8px 10px;
   font: inherit;
   width: 100%;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+input[type="text"]:hover,
+input[type="number"]:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--border-strong);
+}
+
+input[type="text"]:focus,
+input[type="number"]:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--accent);
+}
+
+select option {
+  background: var(--panel);
+  color: var(--text);
 }
 
 textarea.paste-box {
@@ -260,8 +314,8 @@ textarea.paste-box {
 
 .btn {
   appearance: none;
-  border: 1px solid var(--border);
-  background: var(--panel-alt);
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(180deg, #272018 0%, #1c1611 100%);
   color: var(--text);
   border-radius: 6px;
   padding: 8px 13px;
@@ -269,6 +323,16 @@ textarea.paste-box {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(223, 186, 116, 0.12);
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #32281e 0%, #241c15 100%);
+  border-color: var(--accent);
 }
 
 .btn:disabled {
@@ -277,14 +341,25 @@ textarea.paste-box {
 }
 
 .btn-primary {
-  background: var(--accent);
+  background: linear-gradient(180deg, #d4a95d 0%, var(--accent) 100%);
   color: var(--accent-text);
-  border-color: var(--accent);
+  border-color: var(--accent-bright);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.35);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #e0b86e 0%, var(--accent-hover) 100%);
+  border-color: var(--focus);
 }
 
 .btn-danger {
   background: var(--danger-bg);
   color: var(--danger);
+  border-color: #9e4743;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #3e1617;
   border-color: var(--danger);
 }
 
@@ -335,6 +410,11 @@ textarea.paste-box {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-muted);
+  border-bottom-color: var(--border-strong);
+}
+
+.data-table tbody tr:hover {
+  background: rgba(200, 155, 79, 0.06);
 }
 
 .num {
@@ -345,8 +425,9 @@ textarea.paste-box {
 .verdict-box {
   border-radius: 8px;
   padding: 14px;
-  border: 2px solid var(--border);
+  border: 2px solid var(--border-strong);
   background: var(--panel-alt);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.08);
 }
 
 .verdict-HIGH {
@@ -417,6 +498,7 @@ textarea.paste-box {
   width: 16px;
   height: 16px;
   margin: 0;
+  accent-color: var(--accent);
 }
 
 .avoid-grid {
@@ -428,7 +510,7 @@ textarea.paste-box {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(5, 9, 11, 0.8);
+  background: rgba(8, 6, 4, 0.84);
   display: grid;
   place-items: center;
   padding: 20px;
@@ -436,12 +518,15 @@ textarea.paste-box {
 }
 
 .modal-card {
-  background: var(--panel);
-  border: 1px solid var(--border);
+  background: linear-gradient(180deg, #1a1510 0%, #14100c 100%);
+  border: 1px solid var(--border-strong);
   border-radius: 10px;
   padding: 18px;
   max-width: 480px;
   width: 100%;
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(223, 186, 116, 0.18);
 }
 
 .reason-list {
@@ -456,6 +541,7 @@ textarea.paste-box {
   margin-top: auto;
   padding: 10px 20px;
   border-top: 1px solid var(--border);
+  background: #100d0a;
   font-size: 12px;
   color: var(--text-muted);
   display: flex;

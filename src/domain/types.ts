@@ -39,9 +39,23 @@ export type IssueCode =
   | "PATCH_UNVERIFIED"
   | "MODEL_UNSUPPORTED";
 
-export type RulePackStatus = "unverified_demo" | "verified";
+export type RulePackStatus = "unverified_demo" | "provisional" | "verified";
 
-export type ModSignMode = "negative_magnitude" | "positive";
+export type ModSignMode = "negative_magnitude" | "positive" | "presence";
+
+export type RuleScoring =
+  | { kind: "w1_max_res_sim"; high: number; low: number; none: number }
+  | { kind: "chaos_res_low"; threshold: number; high: number; low: number }
+  | { kind: "elemental_res_gap"; element: ElementKey | "any"; high: number; low: number }
+  | { kind: "elemental_overcap_gap"; minOvercap: number; high: number; low: number }
+  | { kind: "value_threshold"; threshold: number; high: number; low: number }
+  | {
+      kind: "profile_flag";
+      flag: "usesArmour" | "needsCooldown" | "usesElementalDamage";
+      dependent: number;
+      independent: number;
+    }
+  | { kind: "fixed"; points: number };
 
 export interface ResistanceStat {
   total: number;
@@ -99,7 +113,7 @@ export interface DefenceRow {
 }
 
 export interface ModEntry {
-  id: ModId;
+  id: string;
   value: number;
   sourceLine?: number;
 }
@@ -107,7 +121,13 @@ export interface ModEntry {
 export interface LineIssueRef {
   lineNumber: number;
   code: "UNKNOWN_MOD" | "AMBIGUOUS_MOD" | "OUT_OF_DOMAIN_VALUE" | "DUPLICATE_MOD";
-  modId?: ModId;
+  modId?: string;
+}
+
+export interface ContributionDetail {
+  id: string;
+  label: string;
+  points: number;
 }
 
 export interface ParseRejected {
@@ -126,6 +146,7 @@ export interface ParseAccepted {
   issues: IssueCode[];
   lineRefs: LineIssueRef[];
   recognizedMetadataCount: number;
+  recognizedNeutralCount: number;
   totalCandidateLines: number;
   recognizedUniqueModCount: number;
   ruleVersion: string;
@@ -168,6 +189,7 @@ export interface AnalysisInput {
   lineRefs?: LineIssueRef[];
   totalCandidateLines?: number;
   recognizedUniqueModCount?: number;
+  recognizedNeutralCount?: number;
 }
 
 export type ReasonKind = "issue" | "avoid" | "contribution";
@@ -190,7 +212,8 @@ export interface AnalysisResult {
   verdict: Exclude<Verdict, "ERROR">;
   score: number | null;
   rawScore: number | null;
-  contributions: Partial<Record<ContributionId, number>>;
+  contributions: Partial<Record<string, number>>;
+  contributionDetails: ContributionDetail[];
   matchedAvoid: ModId[];
   issues: IssueCode[];
   reasons: ReasonItem[];
@@ -221,10 +244,12 @@ export interface OverlaySummary {
 }
 
 export interface RulePattern {
-  id: ModId;
+  id: string;
   label: string;
   regex: string;
   signMode: ModSignMode;
+  valueDomain?: ValueDomain;
+  scoring: RuleScoring;
 }
 
 export interface ValueDomain {
@@ -266,8 +291,9 @@ export interface RulePack {
   supportedRarities: string[];
   supportedTiers: number[];
   metadataPatterns: string[];
+  neutralPatterns: string[];
   patterns: RulePattern[];
-  valueDomains: Record<ModId, ValueDomain>;
+  valueDomains: Record<string, ValueDomain>;
   thresholds: RuleThresholds;
   weights: RuleWeights;
 }
@@ -296,20 +322,3 @@ export const CONTRIBUTION_LABELS: Record<ContributionId, string> = {
   B1: "Combo bonus: W1 + W5",
   B2: "Combo bonus: W2 + W3"
 };
-
-export const PATCH_OPTIONS: AppPatchOption[] = [
-  {
-    id: "0.1-demo",
-    label: "0.1-demo (Synthetic Preview)",
-    packStatus: "unverified_demo",
-    ruleVersion: "0.1-demo",
-    description: "Synthetic rules matching spec sections 07-09. Not verified on live PoE 2 copies."
-  },
-  {
-    id: "poe2-1.0.1-en",
-    label: "PoE 2 1.0.1 EN (Unverified)",
-    packStatus: "unverified_demo",
-    ruleVersion: "0.1-demo",
-    description: "Patch target awaiting EX-02 real client samples. Waystone analysis is routed to REVIEW."
-  }
-];

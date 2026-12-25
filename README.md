@@ -7,8 +7,9 @@ ExiLense is an independent project not affiliated with or endorsed by Grinding G
 ## Current status
 
 - Application language: **English (EN)** (`32.5%`, `1,000` formatting)
-- Rule pack: `rules/poe2-0.1-demo.en.json` (`0.1-demo`, status `unverified_demo`)
-- Real Path of Exile 2 1.0.1 Waystone copies (EX-02) are **not yet collected**. Selecting `PoE 2 1.0.1 EN (Unverified)` routes analysis to `REVIEW` without a score.
+- Default rule pack: `rules/poe2-1.0.1.en.json` (`1.0.1-beta.1`, status `provisional`, patch `poe2-1.0.1-en`), built from Path of Exile 2 1.0.1 EN Waystone client stat strings while EX-02 blind holdout validation is pending. Unknown modifier lines always route to `REVIEW` without a score.
+- Synthetic spec pack: `rules/poe2-0.1-demo.en.json` (`0.1-demo`, status `unverified_demo`) remains available for spec `V01..V18` preview.
+- Future-patch F13 safety fallback: selecting `PoE 2 Next Patch (Unverified)` (`poe2-next-unverified`) routes all Waystone analysis to `REVIEW` without a score.
 - Scope: **Path of Exile 2 Waystones only** (Magic or Rare identified Waystones).
 - Primary play target: **Windows 11 x64** borderless fullscreen
 - Development host verified on: **macOS arm64** (domain tests, UI tests, Vite build, Rust tests, macOS desktop build)
@@ -26,7 +27,7 @@ ExiLense is an independent project not affiliated with or endorsed by Grinding G
 ## Architecture
 
 - `src/domain/`: Pure, zero-I/O, zero-clock TypeScript types, profile validation, defence gap analyzer, EN Waystone parser, W1 elemental hit simulator, deterministic evaluator, and overlay summary whitelist projection.
-- `rules/`: Versioned local JSON rule packs (`poe2-0.1-demo.en.json`).
+- `rules/`: Versioned local JSON rule packs (`poe2-1.0.1.en.json`, `poe2-0.1-demo.en.json`).
 - `src/main/`: React main window for profile management, Defence Analyzer, manual Paste analysis, detailed breakdowns, settings, and compliance notices.
 - `src/overlay/`: Passive click-through, non-focusable React overlay window (receives only whitelisted `OverlaySummary` events; zero clipboard, DB, filesystem, or raw item text access).
 - `src-tauri/`: Tauri 2 Rust backend with SQLite persistence (`rusqlite` bundled), backup/restore, ephemeral fallback for newer schemas or read-only directories, GGG-strict global hotkey controller, and Windows 11 Win32 passive overlay flags (`WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW`, `SW_SHOWNOACTIVATE`).
