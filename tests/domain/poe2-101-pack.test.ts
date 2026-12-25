@@ -58,7 +58,6 @@ function wrapWaystone(lines: string[], header = ["Waystone (Tier 15)"]): string 
 }
 
 const ALL_POE2_101_MOD_SAMPLES: Array<{ line: string; expected: "scored" | "neutral"; id?: string }> = [
-  // Core W1-W8 (including client wording variations)
   { line: "-10% maximum Player Resistances", expected: "scored", id: "W1" },
   { line: "Monsters deal 25% of Damage as Extra Chaos", expected: "scored", id: "W2" },
   { line: "Players have 40% less Recovery Rate of Life and Energy Shield", expected: "scored", id: "W3" },
@@ -72,7 +71,6 @@ const ALL_POE2_101_MOD_SAMPLES: Array<{ line: string; expected: "scored" | "neut
   { line: "+35% Monster Elemental Resistances", expected: "scored", id: "W8" },
   { line: "35% Monster Elemental Resistances", expected: "scored", id: "W8" },
 
-  // Elemental hazards E1-E8
   { line: "Monsters deal 25% of Damage as Extra Fire", expected: "scored", id: "E1" },
   { line: "Monsters deal 25% of Damage as Extra Cold", expected: "scored", id: "E2" },
   { line: "Monsters deal 25% of Damage as Extra Lightning", expected: "scored", id: "E3" },
@@ -84,7 +82,6 @@ const ALL_POE2_101_MOD_SAMPLES: Array<{ line: string; expected: "scored" | "neut
   { line: "Monsters have 80% increased Freeze Buildup", expected: "scored", id: "E7" },
   { line: "Monsters have 80% increased Shock Chance", expected: "scored", id: "E8" },
 
-  // Monster offense M1-M13
   { line: "Monsters have 260% increased Critical Hit Chance", expected: "scored", id: "M1" },
   { line: "Monsters have 35% Critical Damage Bonus", expected: "scored", id: "M2" },
   { line: "Monsters have +35% Critical Damage Bonus", expected: "scored", id: "M2" },
@@ -109,7 +106,6 @@ const ALL_POE2_101_MOD_SAMPLES: Array<{ line: string; expected: "scored" | "neut
   { line: "Unique Monsters in your Maps have 1 additional Rare Modifier", expected: "scored", id: "M13" },
   { line: "Unique Monsters in your Maps have 2 additional Rare Modifiers", expected: "scored", id: "M13" },
 
-  // Monster tankiness T1-T8
   { line: "45% more Monster Life", expected: "scored", id: "T1" },
   { line: "Monsters gain 35% of maximum Life as Extra maximum Energy Shield", expected: "scored", id: "T2" },
   { line: "Monsters are Armoured", expected: "scored", id: "T3" },
@@ -119,7 +115,6 @@ const ALL_POE2_101_MOD_SAMPLES: Array<{ line: string; expected: "scored" | "neut
   { line: "Monsters have 75% increased Ailment Threshold", expected: "scored", id: "T7" },
   { line: "Monsters have 75% increased Stun Threshold", expected: "scored", id: "T8" },
 
-  // Player debuffs / curses / ground / area hazards P1-P12
   { line: "Players gain 40% reduced Flask Charges", expected: "scored", id: "P1" },
   { line: "Players are periodically Cursed with Temporal Chains", expected: "scored", id: "P2" },
   { line: "Players are Cursed with Temporal Chains", expected: "scored", id: "P2" },
@@ -137,7 +132,6 @@ const ALL_POE2_101_MOD_SAMPLES: Array<{ line: string; expected: "scored" | "neut
   { line: "Players have 3% less Movement and Skill Speed for each time they've used a Skill Recently", expected: "scored", id: "P11" },
   { line: "Players have 25% less maximum Life and Energy Shield", expected: "scored", id: "P12" },
 
-  // Abyssal hazards A1-A4
   { line: "Natural Rare Monsters in Area Eat the Souls of slain Monsters in their Presence", expected: "scored", id: "A1" },
   { line: "Natural Rare Monsters in Area have 1 extra Abyssal Modifier", expected: "scored", id: "A2" },
   { line: "Natural Rare Monsters in Area have 2 extra Abyssal Modifiers", expected: "scored", id: "A2" },
@@ -146,7 +140,6 @@ const ALL_POE2_101_MOD_SAMPLES: Array<{ line: string; expected: "scored" | "neut
   { line: "Map is overrun by the Abyssal", expected: "scored", id: "A4" },
   { line: "Area is overrun by the Abyssal", expected: "scored", id: "A4" },
 
-  // All neutral / content / reward / upside fromAreaMods matchers
   { line: "2 additional Rare Monsters are spawned from Abysses", expected: "neutral" },
   { line: "2 additional Rare Monsters are spawned from Abysses in Map", expected: "neutral" },
   { line: "25% increased Magic Pack Size", expected: "neutral" },
@@ -531,8 +524,6 @@ describe("PoE 2 1.0.1 EN Waystone parser & declarative evaluator", () => {
     expect(extraColdParsed.ok).toBe(true);
     if (!extraColdParsed.ok) return;
 
-    // brizlerock: Fire 56/75 (gap -> E1=25), Cold 89/75 (capped -> E2=12),
-    // Fire/Lightning overcap < 20 (E5=25) => total 62 (HIGH)
     const brizEval = evaluate(
       {
         profile: BRIZLEROCK_PROFILE,
@@ -546,7 +537,6 @@ describe("PoE 2 1.0.1 EN Waystone parser & declarative evaluator", () => {
     expect(brizEval.score).toBe(62);
     expect(brizEval.verdict).toBe("HIGH");
 
-    // overcapped: all 100/75 (+25 overcap) => E1=12, E2=12, E5=10 => total 34 (CAUTION)
     const tankEval = evaluate(
       {
         profile: OVERCAPPED_PROFILE,

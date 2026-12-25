@@ -203,7 +203,7 @@ jobs:
 
           ### Important notices
           - **Path of Exile 2 only:** Supports Magic and Rare identified Waystones.
-          - **Rule pack status:** Bundles `0.1-demo` (`unverified_demo`). Real PoE 2 1.0.1 EN Waystone copies (EX-02) are not yet collected, so selecting `PoE 2 1.0.1 EN (Unverified)` routes analysis to `REVIEW`.
+          - **Rule pack status:** Bundles provisional `1.0.1-beta.1` (`poe2-1.0.1-en`, derived from PoE 2 1.0.1 EN client stat strings while EX-02 blind holdout is pending) plus `0.1-demo` (`unverified_demo`). Unrecognized modifier lines and `PoE 2 Next Patch (Unverified)` still route to `REVIEW`.
           - **Independent project:** ExiLense is not affiliated with or endorsed by Grinding Gear Games.
           - **Unsigned binaries:** Windows SmartScreen may warn on unsigned personal builds.
           EOF
