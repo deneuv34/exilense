@@ -20,6 +20,9 @@ pub enum AppError {
     #[error("unauthorized: {0}")]
     Unauthorized(String),
 
+    #[error("invalid OAuth grant: {0}")]
+    InvalidGrant(String),
+
     #[error("forbidden: {0}")]
     Forbidden(String),
 
@@ -50,6 +53,7 @@ impl AppError {
         match self {
             Self::OAuthNotConfigured => "oauth_not_configured",
             Self::Unauthorized(_) => "unauthorized",
+            Self::InvalidGrant(_) => "invalid_grant",
             Self::Forbidden(_) => "forbidden",
             Self::BadRequest(_) => "bad_request",
             Self::NotFound(_) => "not_found",
@@ -64,6 +68,7 @@ impl AppError {
         match self {
             Self::OAuthNotConfigured => StatusCode::SERVICE_UNAVAILABLE,
             Self::Unauthorized(_) => StatusCode::UNAUTHORIZED,
+            Self::InvalidGrant(_) => StatusCode::BAD_REQUEST,
             Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::NotFound(_) => StatusCode::NOT_FOUND,
@@ -107,6 +112,7 @@ impl IntoResponse for AppError {
                 None,
             ),
             Self::Unauthorized(msg)
+            | Self::InvalidGrant(msg)
             | Self::Forbidden(msg)
             | Self::BadRequest(msg)
             | Self::NotFound(msg) => (msg.clone(), None),

@@ -199,6 +199,7 @@ async fn authenticate_via_oauth(
                 "refresh_token": refresh_token_owned
             }))
         })
+        .up_to_n_times(1)
         .expect(1)
         .mount(mock_server)
         .await;
@@ -1073,6 +1074,226 @@ async fn callback_rejects_session_when_account_identity_cannot_be_resolved() {
 }
 
 #[tokio::test]
+async fn rejected_refresh_grant_invalidates_session_while_transient_errors_preserve_it() {
+    let mock = MockServer::start().await;
+    let store = Arc::new(MemoryStore::new());
+    let store_dyn: Arc<dyn KeyValueStore> = store.clone();
+    let cfg = test_config(&mock.uri(), Some(default_oauth()), deterministic_ttl());
+    let app = build_router(AppState::build(cfg, store_dyn).unwrap());
+
+    // Session A: GGG returns 401 on /profile, then 400 invalid_grant on refresh -> session MUST be deleted
+    let sid_revoked =
+        authenticate_via_oauth(&app, &mock, "expired_at_a", "revoked_rt_a", 3600).await;
+
+    Mock::given(method("GET"))
+        .and(path("/profile"))
+        .and(wm_header("authorization", "Bearer expired_at_a"))
+        .respond_with(ResponseTemplate::new(401).set_body_json(json!({
+            "error": "invalid_token"
+        })))
+        .expect(1)
+        .mount(&mock)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(body_string_contains("grant_type=refresh_token"))
+        .and(body_string_contains("refresh_token=revoked_rt_a"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "error": "invalid_grant",
+            "error_description": "The refresh token is invalid or has been revoked"
+        })))
+        .expect(1)
+        .mount(&mock)
+        .await;
+
+    let revoked_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/poe2/profile")
+                .header(header::AUTHORIZATION, format!("Bearer {sid_revoked}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(revoked_resp.status(), StatusCode::UNAUTHORIZED);
+    assert!(
+        store
+            .get(&format!("poe2:session:{sid_revoked}"))
+            .await
+            .unwrap()
+            .is_none(),
+        "invalid_grant must delete the dead session from store"
+    );
+
+    let session_check = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/session")
+                .header(header::AUTHORIZATION, format!("Bearer {sid_revoked}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(session_check.status(), StatusCode::UNAUTHORIZED);
+
+    // Session B: GGG returns 401 on /profile, then transient 503 on /oauth/token -> session MUST be preserved
+    let sid_transient =
+        authenticate_via_oauth(&app, &mock, "expired_at_b", "good_rt_b", 3600).await;
+
+    Mock::given(method("GET"))
+        .and(path("/profile"))
+        .and(wm_header("authorization", "Bearer expired_at_b"))
+        .respond_with(ResponseTemplate::new(401).set_body_json(json!({
+            "error": "invalid_token"
+        })))
+        .expect(1)
+        .mount(&mock)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(body_string_contains("grant_type=refresh_token"))
+        .and(body_string_contains("refresh_token=good_rt_b"))
+        .respond_with(ResponseTemplate::new(503))
+        .expect(1)
+        .mount(&mock)
+        .await;
+
+    let transient_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/poe2/profile")
+                .header(header::AUTHORIZATION, format!("Bearer {sid_transient}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(transient_resp.status(), StatusCode::BAD_GATEWAY);
+    assert!(
+        store
+            .get(&format!("poe2:session:{sid_transient}"))
+            .await
+            .unwrap()
+            .is_some(),
+        "transient upstream errors must not wipe an otherwise valid session"
+    );
+}
+
+#[tokio::test]
+async fn concurrent_shorter_proactive_cooldown_never_shortens_longer_rate_limit_lockout() {
+    let mock = MockServer::start().await;
+    let store: Arc<dyn KeyValueStore> = Arc::new(MemoryStore::new());
+    let cfg = test_config(&mock.uri(), Some(default_oauth()), deterministic_ttl());
+    let app = build_router(AppState::build(cfg, store).unwrap());
+
+    let token = "concurrent_rl_token";
+    let sid = authenticate_via_oauth(&app, &mock, token, "concurrent_rl_rt", 2_419_200).await;
+
+    // Request 1 returns immediately with 429 and 600s Account lockout
+    Mock::given(method("GET"))
+        .and(path("/character/poe2/CharLockout"))
+        .respond_with(
+            ResponseTemplate::new(429)
+                .insert_header("X-Rate-Limit-Policy", "character-request-limit")
+                .insert_header("X-Rate-Limit-Rules", "Account")
+                .insert_header("X-Rate-Limit-Account", "30:60:60,100:1800:600")
+                .insert_header("X-Rate-Limit-Account-State", "1:60:0,103:1800:600")
+                .insert_header("Retry-After", "600")
+                .set_body_json(json!({"error": {"code": 3, "message": "Rate limit exceeded"}})),
+        )
+        .expect(1)
+        .mount(&mock)
+        .await;
+
+    // Request 2 (different character, already in flight) returns 80ms later with 200 OK
+    // and proactive 2s cushion (29/30 hits in 60s window)
+    Mock::given(method("GET"))
+        .and(path("/character/poe2/CharProactive"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_delay(Duration::from_millis(80))
+                .insert_header("X-Rate-Limit-Policy", "character-request-limit")
+                .insert_header("X-Rate-Limit-Rules", "Account")
+                .insert_header("X-Rate-Limit-Account", "30:60:60")
+                .insert_header("X-Rate-Limit-Account-State", "29:60:0")
+                .set_body_json(json!({
+                    "character": {"name": "CharProactive", "realm": "poe2", "class": "Ranger", "level": 90}
+                })),
+        )
+        .expect(1)
+        .mount(&mock)
+        .await;
+
+    // Fire both requests concurrently
+    let app1 = app.clone();
+    let sid1 = sid.clone();
+    let h1 = tokio::spawn(async move {
+        app1.oneshot(
+            Request::builder()
+                .uri("/api/v1/poe2/characters/CharLockout")
+                .header(header::AUTHORIZATION, format!("Bearer {sid1}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+    });
+
+    let app2 = app.clone();
+    let sid2 = sid.clone();
+    let h2 = tokio::spawn(async move {
+        app2.oneshot(
+            Request::builder()
+                .uri("/api/v1/poe2/characters/CharProactive")
+                .header(header::AUTHORIZATION, format!("Bearer {sid2}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+    });
+
+    let r1 = h1.await.unwrap();
+    let r2 = h2.await.unwrap();
+    assert_eq!(r1.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(r2.status(), StatusCode::OK);
+
+    // Subsequent third character request MUST be blocked locally with Retry-After still near 600s
+    // (proving the late 2s proactive cushion did NOT shorten the 600s lockout)
+    let r3 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/poe2/characters/CharThird")
+                .header(header::AUTHORIZATION, format!("Bearer {sid}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r3.status(), StatusCode::TOO_MANY_REQUESTS);
+    let retry_after: u64 = r3
+        .headers()
+        .get(header::RETRY_AFTER)
+        .expect("Retry-After header required")
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(
+        retry_after > 500,
+        "expected 600s lockout to be preserved, got Retry-After={retry_after}s"
+    );
+}
+
+#[tokio::test]
 async fn live_valkey_store_integration_when_env_configured() {
     let Ok(valkey_url) = std::env::var("TEST_VALKEY_URL") else {
         return;
@@ -1089,6 +1310,7 @@ async fn live_valkey_store_integration_when_env_configured() {
     let k1 = format!("{prefix}state");
     let k2 = format!("{prefix}cache:a");
     let k3 = format!("{prefix}cache:b");
+    let k_rl = format!("{prefix}rl");
 
     store.set_ex(&k1, "nonce_val", 60).await.unwrap();
     assert!(store.ttl_secs(&k1).await.unwrap().unwrap_or(0) > 0);
@@ -1097,6 +1319,20 @@ async fn live_valkey_store_integration_when_env_configured() {
         Some("nonce_val")
     );
     assert_eq!(store.get(&k1).await.unwrap(), None);
+
+    // Verify atomic set_ex_max_ttl on live Valkey: never shortens, only extends
+    store.set_ex_max_ttl(&k_rl, "1", 600).await.unwrap();
+    store.set_ex_max_ttl(&k_rl, "1", 2).await.unwrap();
+    assert!(
+        store.ttl_secs(&k_rl).await.unwrap().unwrap_or(0) > 500,
+        "shorter TTL must not overwrite longer cooldown in Valkey"
+    );
+    store.set_ex_max_ttl(&k_rl, "1", 900).await.unwrap();
+    assert!(
+        store.ttl_secs(&k_rl).await.unwrap().unwrap_or(0) > 700,
+        "longer TTL must extend existing cooldown in Valkey"
+    );
+    store.del(&k_rl).await.unwrap();
 
     store.set_ex(&k2, "v2", 60).await.unwrap();
     store.set_ex(&k3, "v3", 60).await.unwrap();

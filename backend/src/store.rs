@@ -11,6 +11,10 @@ use tokio::sync::RwLock;
 pub trait KeyValueStore: Send + Sync {
     async fn get(&self, key: &str) -> Result<Option<String>, AppError>;
     async fn set_ex(&self, key: &str, value: &str, ttl_secs: u64) -> Result<(), AppError>;
+    /// Atomically sets `key` with expiration `ttl_secs` ONLY if the key does not exist
+    /// or its remaining TTL is shorter than `ttl_secs`. Prevents concurrent shorter
+    /// cooldowns from overwriting a longer GGG rate-limit lockout.
+    async fn set_ex_max_ttl(&self, key: &str, value: &str, ttl_secs: u64) -> Result<(), AppError>;
     /// Atomically fetches and deletes a key (used for single-use OAuth CSRF state).
     async fn get_del(&self, key: &str) -> Result<Option<String>, AppError>;
     async fn del(&self, key: &str) -> Result<(), AppError>;
@@ -53,6 +57,30 @@ impl KeyValueStore for ValkeyStore {
         conn.set_ex::<_, _, ()>(key, value, ttl)
             .await
             .map_err(|err| AppError::Store(format!("Valkey SETEX failed: {err}")))
+    }
+
+    async fn set_ex_max_ttl(&self, key: &str, value: &str, ttl_secs: u64) -> Result<(), AppError> {
+        const LUA_SET_MAX_TTL: &str = r#"
+local cur = redis.call('TTL', KEYS[1])
+local requested = tonumber(ARGV[2])
+if cur < requested then
+    redis.call('SET', KEYS[1], ARGV[1], 'EX', requested)
+    return 1
+end
+return 0
+"#;
+        let mut conn = self.conn.clone();
+        let ttl = ttl_secs.max(1);
+        redis::cmd("EVAL")
+            .arg(LUA_SET_MAX_TTL)
+            .arg(1)
+            .arg(key)
+            .arg(value)
+            .arg(ttl)
+            .query_async::<i32>(&mut conn)
+            .await
+            .map(|_| ())
+            .map_err(|err| AppError::Store(format!("Valkey atomic max-TTL script failed: {err}")))
     }
 
     async fn get_del(&self, key: &str) -> Result<Option<String>, AppError> {
@@ -164,6 +192,19 @@ impl KeyValueStore for MemoryStore {
         let mut guard = self.inner.write().await;
         let expires_at = Instant::now() + Duration::from_secs(ttl_secs.max(1));
         guard.insert(key.to_string(), (value.to_string(), expires_at));
+        Ok(())
+    }
+
+    async fn set_ex_max_ttl(&self, key: &str, value: &str, ttl_secs: u64) -> Result<(), AppError> {
+        let mut guard = self.inner.write().await;
+        let now = Instant::now();
+        let requested_exp = now + Duration::from_secs(ttl_secs.max(1));
+        match guard.get(key) {
+            Some((_, existing_exp)) if *existing_exp > now && *existing_exp >= requested_exp => {}
+            _ => {
+                guard.insert(key.to_string(), (value.to_string(), requested_exp));
+            }
+        }
         Ok(())
     }
 

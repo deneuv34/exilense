@@ -466,7 +466,7 @@ impl CacheEngine {
             if decision.global_cooldown_secs > 0 {
                 let _ = self
                     .store
-                    .set_ex(
+                    .set_ex_max_ttl(
                         &Self::global_rl_key(policy),
                         "1",
                         decision.global_cooldown_secs,
@@ -476,7 +476,7 @@ impl CacheEngine {
             if decision.account_cooldown_secs > 0 {
                 let _ = self
                     .store
-                    .set_ex(
+                    .set_ex_max_ttl(
                         &Self::account_rl_key(policy, account_uuid),
                         "1",
                         decision.account_cooldown_secs,

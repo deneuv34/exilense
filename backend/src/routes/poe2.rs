@@ -245,8 +245,8 @@ async fn refresh_session_locked(
             );
             Ok(updated)
         }
-        Err(err @ AppError::Unauthorized(_)) | Err(err @ AppError::BadRequest(_)) => {
-            warn!("GGG refresh token rejected; revoking local session: {err}");
+        Err(err @ AppError::InvalidGrant(_)) => {
+            warn!("GGG refresh grant rejected; revoking local session: {err}");
             let _ = state.sessions.delete_session(session_id).await;
             Err(AppError::Unauthorized(
                 "Path of Exile session expired; please sign in again".to_string(),

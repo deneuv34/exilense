@@ -365,7 +365,7 @@ impl PoeClient {
                 }
             })
         } else {
-            Err(map_upstream_error(status, &body, rate_limit.as_ref()))
+            Err(map_oauth_token_error(status, &body, rate_limit.as_ref()))
         }
     }
 
@@ -423,6 +423,30 @@ impl PoeClient {
             }
         }
     }
+}
+
+fn map_oauth_token_error(
+    status: StatusCode,
+    body: &str,
+    rate_limit: Option<&GggRateLimitSnapshot>,
+) -> AppError {
+    if status == StatusCode::BAD_REQUEST || status == StatusCode::UNAUTHORIZED {
+        if let Ok(GggErrorWire::OAuth {
+            error,
+            error_description,
+        }) = serde_json::from_str::<GggErrorWire>(body)
+        {
+            if error.eq_ignore_ascii_case("invalid_grant") {
+                let message = match error_description {
+                    Some(desc) if !desc.trim().is_empty() => format!("{error}: {desc}"),
+                    _ => error,
+                };
+                return AppError::InvalidGrant(message);
+            }
+        }
+    }
+
+    map_upstream_error(status, body, rate_limit)
 }
 
 fn map_upstream_error(
