@@ -20,6 +20,9 @@ pub enum BackendError {
     #[error("unsupported database schema version {found}, expected at most {expected}")]
     UnsupportedSchemaVersion { found: u32, expected: u32 },
 
+    #[error("historical snapshot rollback rejected: {0}")]
+    SnapshotRollback(String),
+
     #[cfg(feature = "sync")]
     #[error("http error: {0}")]
     Http(#[from] reqwest::Error),

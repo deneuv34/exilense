@@ -1,10 +1,11 @@
 use crate::changelog::{fetch_ea_forum_changelogs, fetch_poe2wiki_changelogs};
-use crate::error::Result;
+use crate::error::{BackendError, Result};
 use crate::model::{ChangelogUpsertReport, SyncReport};
 use crate::query::GameDataStore;
 use crate::repoe::{fetch_repoe_snapshot, resolve_github_commit};
 use crate::schema::DEFAULT_SOURCE_REPO;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::Path;
 use std::time::Duration;
 
@@ -44,24 +45,51 @@ pub fn build_http_client() -> Result<reqwest::Client> {
     Ok(client)
 }
 
+pub fn validate_sync_sequence(
+    resolved_commits: &[String],
+    existing_commits: &HashSet<String>,
+) -> Result<()> {
+    let mut first_unsynced: Option<&str> = None;
+    for commit in resolved_commits {
+        if existing_commits.contains(commit) {
+            if let Some(unsynced) = first_unsynced {
+                return Err(BackendError::SnapshotRollback(format!(
+                    "unsynced commit '{unsynced}' precedes already-recorded commit '{commit}'; rebuild from a fresh database to backfill older history"
+                )));
+            }
+        } else if first_unsynced.is_none() {
+            first_unsynced = Some(commit.as_str());
+        }
+    }
+    Ok(())
+}
+
 pub async fn run_sync(db_path: impl AsRef<Path>, options: &SyncOptions) -> Result<FullSyncOutcome> {
     let client = build_http_client()?;
     let mut store = GameDataStore::open_read_write(db_path)?;
 
     let refs_to_sync = resolve_ref_sequence(options);
-    let mut snapshots = Vec::with_capacity(refs_to_sync.len());
+    let mut resolved_commits = Vec::with_capacity(refs_to_sync.len());
+    for git_ref in &refs_to_sync {
+        resolved_commits.push(resolve_github_commit(&client, &options.source_repo, git_ref).await?);
+    }
 
-    for git_ref in refs_to_sync {
-        let resolved_commit =
-            resolve_github_commit(&client, &options.source_repo, &git_ref).await?;
+    let existing_commits: HashSet<String> = store
+        .list_snapshots()?
+        .into_iter()
+        .map(|snap| snap.source_commit)
+        .collect();
+    validate_sync_sequence(&resolved_commits, &existing_commits)?;
 
+    let mut snapshots = Vec::with_capacity(resolved_commits.len());
+    for resolved_commit in resolved_commits {
         if let Some(existing) = store.find_sync_report_by_commit(&resolved_commit)? {
             snapshots.push(existing);
             continue;
         }
 
         let snapshot_input =
-            fetch_repoe_snapshot(&client, &options.source_repo, &git_ref, resolved_commit).await?;
+            fetch_repoe_snapshot(&client, &options.source_repo, resolved_commit).await?;
         let report = store.ingest_snapshot(&snapshot_input)?;
         snapshots.push(report);
     }

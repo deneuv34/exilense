@@ -1,4 +1,5 @@
-use crate::error::Result;
+use crate::changelog::compare_patch_versions_desc;
+use crate::error::{BackendError, Result};
 use crate::model::{
     BaseItemInput, BuffInput, ChangeCounts, ChangeType, EntityType, ItemClassInput, ModInput,
     ModSpawnWeightInput, ModStatInput, SkillGemInput, SnapshotInput, SnapshotSummary, SyncReport,
@@ -8,6 +9,7 @@ use crate::schema::SCHEMA_VERSION;
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Map, Value};
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 struct ExistingEntity {
@@ -92,9 +94,23 @@ pub fn ingest_snapshot(conn: &mut Connection, input: &SnapshotInput) -> Result<S
         });
     }
 
-    let existing_snapshot_count: i64 =
-        tx.query_row("SELECT COUNT(*) FROM data_snapshots", [], |row| row.get(0))?;
-    let is_initial_baseline = existing_snapshot_count == 0;
+    let latest_version: Option<String> = tx
+        .query_row(
+            "SELECT game_version FROM data_snapshots ORDER BY id DESC LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(existing_version) = latest_version.as_deref() {
+        if compare_patch_versions_desc(&input.game_version, existing_version) == Ordering::Greater {
+            return Err(BackendError::SnapshotRollback(format!(
+                "cannot ingest older version '{}' (commit {}) after '{}'; rebuild from a fresh database to backfill older history",
+                input.game_version, input.source_commit, existing_version
+            )));
+        }
+    }
+
+    let is_initial_baseline = latest_version.is_none();
     let synced_at = input
         .synced_at
         .clone()

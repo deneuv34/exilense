@@ -816,3 +816,74 @@ These are the official patch notes for ''[[Path of Exile 2]]'' '''1.0.1'''.<ref 
     );
     assert!(!parsed.body_markdown.contains("Blockquote"));
 }
+
+#[test]
+fn raw_file_urls_pin_to_immutable_commit_sha() {
+    let sha = "a81cb43314612d1f577f0ad08f413cc8a6f92f64";
+    assert_eq!(
+        exilense_backend::repoe::build_raw_file_url("repoe-fork/poe2", sha, "data/mods.json"),
+        format!("https://raw.githubusercontent.com/repoe-fork/poe2/{sha}/data/mods.json")
+    );
+}
+
+#[test]
+fn ingest_snapshot_rejects_older_version_rollback_without_mutating_active_data() {
+    let mut store = GameDataStore::open_in_memory().unwrap();
+    let newer_unique = UniqueInput {
+        id: "UniqueGatecrasher".to_string(),
+        name: "Gatecrasher".to_string(),
+        item_class: "Crossbow".to_string(),
+        is_alternate_art: false,
+    };
+    let newer = build_snapshot(
+        "1.0.1.2.2",
+        "a81cb43314612d1f577f0ad08f413cc8a6f92f64",
+        vec![],
+        vec![],
+        vec![newer_unique],
+        vec![],
+        vec![],
+    );
+    store.ingest_snapshot(&newer).unwrap();
+
+    let older = build_snapshot(
+        "1.0.0.5.3",
+        "0b5ccbb000000000000000000000000000000001",
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+    );
+    assert!(matches!(
+        store.ingest_snapshot(&older),
+        Err(BackendError::SnapshotRollback(_))
+    ));
+
+    let status = store.status().unwrap();
+    assert_eq!(status.game_version.as_deref(), Some("1.0.1.2.2"));
+    assert_eq!(status.snapshot_count, 1);
+    assert_eq!(status.active_uniques, 1);
+    assert_eq!(status.history_event_count, 0);
+}
+
+#[cfg(feature = "sync")]
+#[test]
+fn sync_sequence_rejects_backfill_preceding_recorded_commit() {
+    use exilense_backend::sync::validate_sync_sequence;
+    use std::collections::HashSet;
+
+    let a = "0b5ccbb000000000000000000000000000000001".to_string();
+    let b = "3e883fe000000000000000000000000000000002".to_string();
+    let c = "a81cb43314612d1f577f0ad08f413cc8a6f92f64".to_string();
+
+    let only_b: HashSet<String> = [b.clone()].into_iter().collect();
+    assert!(matches!(
+        validate_sync_sequence(&[a.clone(), b.clone()], &only_b),
+        Err(BackendError::SnapshotRollback(_))
+    ));
+
+    let a_and_b: HashSet<String> = [a.clone(), b.clone()].into_iter().collect();
+    assert!(validate_sync_sequence(&[a.clone(), b.clone()], &a_and_b).is_ok());
+    assert!(validate_sync_sequence(&[a, b, c], &a_and_b).is_ok());
+}

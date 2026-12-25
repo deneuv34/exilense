@@ -588,22 +588,34 @@ async fn fetch_raw_text(
     Ok(Some(resp.text().await?))
 }
 
+pub fn build_raw_file_url(source_repo: &str, source_commit: &str, relative_path: &str) -> String {
+    format!(
+        "https://raw.githubusercontent.com/{}/{}/{}",
+        source_repo.trim_matches('/'),
+        source_commit.trim(),
+        relative_path.trim_start_matches('/')
+    )
+}
+
 #[cfg(feature = "sync")]
 pub async fn fetch_repoe_snapshot(
     client: &reqwest::Client,
     source_repo: &str,
-    git_ref: &str,
     source_commit: String,
 ) -> Result<SnapshotInput> {
-    let base = format!("https://raw.githubusercontent.com/{source_repo}/{git_ref}");
-    let version_url = format!("{base}/version.txt");
-    let item_classes_url = format!("{base}/data/item_classes.json");
-    let mods_url = format!("{base}/data/mods.json");
-    let base_items_url = format!("{base}/data/base_items.json");
-    let uniques_url = format!("{base}/data/uniques.json");
-    let skill_gems_url = format!("{base}/data/skill_gems.json");
-    let buffs_url = format!("{base}/data/buffs.json");
-    let core_stats_url = format!("{base}/data/stat_translations/{CORE_STAT_DESCRIPTIONS_FILE}");
+    let version_url = build_raw_file_url(source_repo, &source_commit, "version.txt");
+    let item_classes_url =
+        build_raw_file_url(source_repo, &source_commit, "data/item_classes.json");
+    let mods_url = build_raw_file_url(source_repo, &source_commit, "data/mods.json");
+    let base_items_url = build_raw_file_url(source_repo, &source_commit, "data/base_items.json");
+    let uniques_url = build_raw_file_url(source_repo, &source_commit, "data/uniques.json");
+    let skill_gems_url = build_raw_file_url(source_repo, &source_commit, "data/skill_gems.json");
+    let buffs_url = build_raw_file_url(source_repo, &source_commit, "data/buffs.json");
+    let core_stats_url = build_raw_file_url(
+        source_repo,
+        &source_commit,
+        &format!("data/stat_translations/{CORE_STAT_DESCRIPTIONS_FILE}"),
+    );
 
     let (
         version_txt,
@@ -627,7 +639,11 @@ pub async fn fetch_repoe_snapshot(
 
     let mut stat_translation_files = Vec::new();
     for file_name in STAT_TRANSLATION_FILES {
-        let url = format!("{base}/data/stat_translations/{file_name}");
+        let url = build_raw_file_url(
+            source_repo,
+            &source_commit,
+            &format!("data/stat_translations/{file_name}"),
+        );
         if let Some(content) = fetch_raw_text(client, &url, true).await? {
             stat_translation_files.push(((*file_name).to_string(), content));
         }
