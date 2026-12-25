@@ -6,7 +6,8 @@ import type {
   ParseRejected,
   ParseResult,
   RejectionCode,
-  RulePack
+  RulePack,
+  RulePattern
 } from "./types";
 
 export const MAX_INPUT_BYTES = 16 * 1024;
@@ -20,6 +21,24 @@ interface NormalizedLine {
 
 const SEPARATOR_REGEX = /^-{3,}$/;
 
+const HEADER_TIER_REGEX = /\(Tier\s+(\d+)\)/;
+
+const WAYSTONE_TIER_LINE_REGEX = /^Waystone Tier:\s*(\d+)(?:\s*\(augmented\))?$/;
+
+const DANGLING_TIER_LINE_REGEX = /^Waystone Tier:\s*$/i;
+
+const LEVEL_LINE_REGEX = /^(?:Monster|Area) Level:\s*(\d+)(?:\s*\(augmented\))?$/;
+
+const DANGLING_LEVEL_LINE_REGEX = /^(?:Monster|Area) Level:\s*$/i;
+
+const UNIDENTIFIED_LINE_REGEX = /^Unidentified(?:\s*\(Tier\s*(\d+)\))?$/;
+
+const MARKED_FOR_DEATH_LINE1_REGEX =
+  /^Players are Marked for Death for \d+(?:\(\s*\d+(?:\s*-\s*\d+)?\s*\))? seconds?$/i;
+
+const MARKED_FOR_DEATH_LINE2_REGEX =
+  /^after killing a Rare or Unique monster(?:\s*\([^)]+\))*$/i;
+
 const ADVANCED_MOD_HEADER_REGEX =
   /^\{\s*(?:(?:[A-Za-z-]+\s+)*Modifier|Enchantment)\b[^}]*\}$/i;
 
@@ -27,7 +46,7 @@ const ADVANCED_ROLL_RANGE_REGEX =
   /([+-]?\d+(?:\.\d+)?)\(\s*[+-]?\d+(?:\.\d+)?(?:\s*-\s*[+-]?\d+(?:\.\d+)?)?\s*\)/g;
 
 const TRAILING_MOD_TAG_REGEX =
-  /(?:\s*\((?:implicit|enchant|fractured|desecrated|crafted|mutated|unscalable)\))+$/i;
+  /(?:\s*\((?:implicit|enchant|fractured|desecrated|crafted|mutated|unscalable|augmented)\))+$/i;
 
 const LOCALIZED_HEADER_PATTERNS: RegExp[] = [
   /^(?:Gegenstandsklasse|Seltenheit|Wegstein-Stufe):/i,
@@ -43,6 +62,14 @@ const LOCALIZED_HEADER_PATTERNS: RegExp[] = [
 
 function reject(code: RejectionCode, message: string, fixHint: string): ParseRejected {
   return { ok: false, code, message, fixHint };
+}
+
+function rejectUnsupportedTier(parsedTier: number): ParseRejected {
+  return reject(
+    "UNSUPPORTED_TIER",
+    `Waystone Tier ${parsedTier} is outside the active rule pack range.`,
+    "Check the active rule pack or use a supported tier."
+  );
 }
 
 function normalizeLineText(line: string): string {
@@ -74,6 +101,28 @@ function splitSections(lines: NormalizedLine[]): NormalizedLine[][] {
     }
   }
   return sections;
+}
+
+function mergeMultilineModifiers(sectionLines: NormalizedLine[]): NormalizedLine[] {
+  const merged: NormalizedLine[] = [];
+  for (let i = 0; i < sectionLines.length; i += 1) {
+    const curr = sectionLines[i]!;
+    const next = sectionLines[i + 1];
+    if (
+      next &&
+      MARKED_FOR_DEATH_LINE1_REGEX.test(curr.text) &&
+      MARKED_FOR_DEATH_LINE2_REGEX.test(next.text)
+    ) {
+      merged.push({
+        sourceLine: curr.sourceLine,
+        text: `${curr.text} ${next.text}`
+      });
+      i += 1;
+      continue;
+    }
+    merged.push(curr);
+  }
+  return merged;
 }
 
 function extractModValue(match: RegExpExecArray, signMode: ModSignMode): number | null {
@@ -193,17 +242,31 @@ export function parseWaystoneText(rawText: string, pack: RulePack): ParseResult 
       : [];
   const itemName = titleLines.length > 0 ? titleLines.join(" ") : null;
 
+  let tier: number | null = null;
+  for (const titleLine of titleLines) {
+    const headerTierMatch = HEADER_TIER_REGEX.exec(titleLine);
+    if (headerTierMatch && headerTierMatch[1] !== undefined) {
+      const parsedTier = Number(headerTierMatch[1]);
+      if (!pack.supportedTiers.includes(parsedTier)) {
+        return rejectUnsupportedTier(parsedTier);
+      }
+      tier = parsedTier;
+      break;
+    }
+  }
+
   const issues = new Set<IssueCode>();
   const lineRefs: LineIssueRef[] = [];
   const mods: ModEntry[] = [];
   const seenModIds = new Set<string>();
   let recognizedMetadataCount = 0;
+  let recognizedNeutralCount = 0;
   let totalCandidateLines = 0;
-  let tier: number | null = null;
 
   const metadataRegexes = pack.metadataPatterns.map((src) => new RegExp(src));
+  const neutralRegexes = pack.neutralPatterns.map((src) => new RegExp(src));
   const compiledPatterns = pack.patterns.map((pattern) => ({
-    ...pattern,
+    pattern,
     compiled: new RegExp(pattern.regex)
   }));
 
@@ -217,16 +280,24 @@ export function parseWaystoneText(rawText: string, pack: RulePack): ParseResult 
   }
 
   for (const section of sections.slice(1)) {
-    const sectionLines = section.filter((line) => line.text.length > 0);
+    const sectionLines = mergeMultilineModifiers(section.filter((line) => line.text.length > 0));
     let pendingAdvancedModHeader = false;
 
     for (const line of sectionLines) {
-      if (line.text === "Unidentified") {
+      const unidMatch = UNIDENTIFIED_LINE_REGEX.exec(line.text);
+      if (unidMatch) {
         if (pendingAdvancedModHeader) {
           issues.add("TRUNCATED");
           pendingAdvancedModHeader = false;
         }
         issues.add("UNIDENTIFIED");
+        if (tier === null && unidMatch[1] !== undefined) {
+          const parsedTier = Number(unidMatch[1]);
+          if (!pack.supportedTiers.includes(parsedTier)) {
+            return rejectUnsupportedTier(parsedTier);
+          }
+          tier = parsedTier;
+        }
         recognizedMetadataCount += 1;
         continue;
       }
@@ -239,8 +310,7 @@ export function parseWaystoneText(rawText: string, pack: RulePack): ParseResult 
         continue;
       }
 
-      const danglingTier = /^Waystone Tier:\s*$/i.test(line.text);
-      if (danglingTier) {
+      if (DANGLING_TIER_LINE_REGEX.test(line.text) || DANGLING_LEVEL_LINE_REGEX.test(line.text)) {
         if (pendingAdvancedModHeader) {
           issues.add("TRUNCATED");
           pendingAdvancedModHeader = false;
@@ -250,7 +320,7 @@ export function parseWaystoneText(rawText: string, pack: RulePack): ParseResult 
         continue;
       }
 
-      const tierMatch = /^Waystone Tier:\s*(\d+)$/.exec(line.text);
+      const tierMatch = WAYSTONE_TIER_LINE_REGEX.exec(line.text);
       if (tierMatch && tierMatch[1] !== undefined) {
         if (pendingAdvancedModHeader) {
           issues.add("TRUNCATED");
@@ -258,13 +328,27 @@ export function parseWaystoneText(rawText: string, pack: RulePack): ParseResult 
         }
         const parsedTier = Number(tierMatch[1]);
         if (!pack.supportedTiers.includes(parsedTier)) {
-          return reject(
-            "UNSUPPORTED_TIER",
-            `Waystone Tier ${parsedTier} is outside the active rule pack range.`,
-            "Check the active rule pack or use a supported tier."
-          );
+          return rejectUnsupportedTier(parsedTier);
         }
         tier = parsedTier;
+        recognizedMetadataCount += 1;
+        continue;
+      }
+
+      const levelMatch = LEVEL_LINE_REGEX.exec(line.text);
+      if (levelMatch && levelMatch[1] !== undefined) {
+        if (pendingAdvancedModHeader) {
+          issues.add("TRUNCATED");
+          pendingAdvancedModHeader = false;
+        }
+        const level = Number(levelMatch[1]);
+        if (tier === null && level >= 65 && level <= 80) {
+          const derivedTier = level - 64;
+          if (!pack.supportedTiers.includes(derivedTier)) {
+            return rejectUnsupportedTier(derivedTier);
+          }
+          tier = derivedTier;
+        }
         recognizedMetadataCount += 1;
         continue;
       }
@@ -290,18 +374,22 @@ export function parseWaystoneText(rawText: string, pack: RulePack): ParseResult 
       pendingAdvancedModHeader = false;
       totalCandidateLines += 1;
       const candidateText = normalizeModifierLine(line.text);
-      const matches: Array<{ id: string; value: number }> = [];
-      for (const pattern of compiledPatterns) {
-        const match = pattern.compiled.exec(candidateText);
+      const matches: Array<{ pattern: RulePattern; value: number }> = [];
+      for (const { pattern, compiled } of compiledPatterns) {
+        const match = compiled.exec(candidateText);
         if (match) {
           const value = extractModValue(match, pattern.signMode);
           if (value !== null) {
-            matches.push({ id: pattern.id, value });
+            matches.push({ pattern, value });
           }
         }
       }
 
       if (matches.length === 0) {
+        if (neutralRegexes.some((regex) => regex.test(candidateText))) {
+          recognizedNeutralCount += 1;
+          continue;
+        }
         issues.add("UNKNOWN_MOD");
         lineRefs.push({ lineNumber: line.sourceLine, code: "UNKNOWN_MOD" });
         continue;
@@ -314,29 +402,32 @@ export function parseWaystoneText(rawText: string, pack: RulePack): ParseResult 
       }
 
       const matched = matches[0]!;
-      const domain = pack.valueDomains[matched.id];
-      if (domain && (matched.value < domain.min || matched.value > domain.max)) {
-        issues.add("OUT_OF_DOMAIN_VALUE");
-        lineRefs.push({
-          lineNumber: line.sourceLine,
-          code: "OUT_OF_DOMAIN_VALUE",
-          modId: matched.id
-        });
+      const modId = matched.pattern.id;
+      if (matched.pattern.signMode !== "presence") {
+        const domain = matched.pattern.valueDomain ?? pack.valueDomains[modId];
+        if (domain && (matched.value < domain.min || matched.value > domain.max)) {
+          issues.add("OUT_OF_DOMAIN_VALUE");
+          lineRefs.push({
+            lineNumber: line.sourceLine,
+            code: "OUT_OF_DOMAIN_VALUE",
+            modId
+          });
+        }
       }
 
-      if (seenModIds.has(matched.id)) {
+      if (seenModIds.has(modId)) {
         issues.add("DUPLICATE_MOD");
         lineRefs.push({
           lineNumber: line.sourceLine,
           code: "DUPLICATE_MOD",
-          modId: matched.id
+          modId
         });
       } else {
-        seenModIds.add(matched.id);
+        seenModIds.add(modId);
       }
 
       mods.push({
-        id: matched.id,
+        id: modId,
         value: matched.value,
         sourceLine: line.sourceLine
       });
@@ -360,8 +451,9 @@ export function parseWaystoneText(rawText: string, pack: RulePack): ParseResult 
     issues: Array.from(issues).sort(),
     lineRefs,
     recognizedMetadataCount,
+    recognizedNeutralCount,
     totalCandidateLines,
-    recognizedUniqueModCount: seenModIds.size,
+    recognizedUniqueModCount: seenModIds.size + recognizedNeutralCount,
     ruleVersion: pack.ruleVersion,
     patch: pack.patch
   };

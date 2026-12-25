@@ -146,6 +146,7 @@ export interface ParseAccepted {
   issues: IssueCode[];
   lineRefs: LineIssueRef[];
   recognizedMetadataCount: number;
+  recognizedNeutralCount: number;
   totalCandidateLines: number;
   recognizedUniqueModCount: number;
   ruleVersion: string;
@@ -188,6 +189,7 @@ export interface AnalysisInput {
   lineRefs?: LineIssueRef[];
   totalCandidateLines?: number;
   recognizedUniqueModCount?: number;
+  recognizedNeutralCount?: number;
 }
 
 export type ReasonKind = "issue" | "avoid" | "contribution";
@@ -210,7 +212,8 @@ export interface AnalysisResult {
   verdict: Exclude<Verdict, "ERROR">;
   score: number | null;
   rawScore: number | null;
-  contributions: Partial<Record<ContributionId, number>>;
+  contributions: Partial<Record<string, number>>;
+  contributionDetails: ContributionDetail[];
   matchedAvoid: ModId[];
   issues: IssueCode[];
   reasons: ReasonItem[];

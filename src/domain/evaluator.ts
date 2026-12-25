@@ -3,11 +3,14 @@ import { DEMO_RULE_PACK } from "./rulesLoader";
 import { simulateW1 } from "./simulator";
 import {
   CONTRIBUTION_LABELS,
+  ELEMENT_KEYS,
   MOD_LABELS,
   type AnalysisInput,
   type AnalysisResult,
+  type ContributionDetail,
   type ContributionId,
   type CoverageInfo,
+  type ElementKey,
   type IssueCode,
   type LineIssueRef,
   type ModId,
@@ -15,7 +18,9 @@ import {
   type OverlaySummary,
   type ReasonItem,
   type RulePack,
-  type ScoreVerdict
+  type RulePattern,
+  type ScoreVerdict,
+  type W1Simulation
 } from "./types";
 
 const ISSUE_MESSAGES: Record<IssueCode, string> = {
@@ -53,9 +58,63 @@ function collectLineNumbers(lineRefs: LineIssueRef[], code: IssueCode): number[]
   return matching.length > 0 ? matching : undefined;
 }
 
+function scoreMod(
+  pattern: RulePattern,
+  value: number,
+  profile: AnalysisInput["profile"],
+  w1Simulation: W1Simulation | null
+): number {
+  const { scoring } = pattern;
+  switch (scoring.kind) {
+    case "w1_max_res_sim": {
+      if (w1Simulation?.meetsHighThreshold) {
+        return scoring.high;
+      }
+      if (w1Simulation?.hasPositiveIncrease) {
+        return scoring.low;
+      }
+      return scoring.none;
+    }
+    case "chaos_res_low": {
+      const effectiveChaos = Math.min(profile.res.chaos.total, profile.res.chaos.cap);
+      return effectiveChaos < scoring.threshold ? scoring.high : scoring.low;
+    }
+    case "elemental_res_gap": {
+      const elements: readonly ElementKey[] =
+        scoring.element === "any" ? ELEMENT_KEYS : [scoring.element];
+      const hasGap = elements.some((el) => profile.res[el].total < profile.res[el].cap);
+      return hasGap ? scoring.high : scoring.low;
+    }
+    case "elemental_overcap_gap": {
+      const lacksOvercap = ELEMENT_KEYS.some(
+        (el) => profile.res[el].total - profile.res[el].cap < scoring.minOvercap
+      );
+      return lacksOvercap ? scoring.high : scoring.low;
+    }
+    case "value_threshold":
+      return value >= scoring.threshold ? scoring.high : scoring.low;
+    case "profile_flag":
+      return profile[scoring.flag] ? scoring.dependent : scoring.independent;
+    case "fixed":
+      return scoring.points;
+  }
+}
+
+function resolveContributionLabel(id: string, patternById: Map<string, RulePattern>): string {
+  const pattern = patternById.get(id);
+  if (pattern) {
+    return pattern.label;
+  }
+  if (id in CONTRIBUTION_LABELS) {
+    return CONTRIBUTION_LABELS[id as ContributionId];
+  }
+  return id;
+}
+
 export function evaluate(input: AnalysisInput, pack: RulePack = DEMO_RULE_PACK): AnalysisResult {
   const issueSet = new Set<IssueCode>(input.issues);
   const lineRefs = input.lineRefs ?? [];
+  const recognizedNeutralCount = input.recognizedNeutralCount ?? 0;
 
   if (!input.profile.modelSupported) {
     issueSet.add("MODEL_UNSUPPORTED");
@@ -65,7 +124,7 @@ export function evaluate(input: AnalysisInput, pack: RulePack = DEMO_RULE_PACK):
     issueSet.add("PATCH_MISMATCH");
   }
 
-  if (input.mods.length === 0) {
+  if (input.mods.length === 0 && recognizedNeutralCount === 0) {
     issueSet.add("NO_MODS");
   }
 
@@ -78,72 +137,25 @@ export function evaluate(input: AnalysisInput, pack: RulePack = DEMO_RULE_PACK):
     uniqueMods.set(mod.id, mod.value);
   }
 
+  const patternById = new Map<string, RulePattern>(
+    pack.patterns.map((pattern) => [pattern.id, pattern])
+  );
+
   const w1Value = uniqueMods.get("W1");
   const w1Simulation = w1Value !== undefined ? simulateW1(input.profile.res, w1Value) : null;
 
-  const contributions: Partial<Record<ContributionId, number>> = {};
+  const contributions: Partial<Record<string, number>> = {};
 
   for (const [id, value] of uniqueMods.entries()) {
-    switch (id) {
-      case "W1": {
-        if (w1Simulation?.meetsHighThreshold) {
-          contributions.W1 = pack.weights.W1.high;
-        } else if (w1Simulation?.hasPositiveIncrease) {
-          contributions.W1 = pack.weights.W1.low;
-        } else {
-          contributions.W1 = pack.weights.W1.none;
-        }
-        break;
-      }
-      case "W2": {
-        const effectiveChaos = Math.min(input.profile.res.chaos.total, input.profile.res.chaos.cap);
-        contributions.W2 =
-          effectiveChaos < pack.thresholds.w2ChaosEffectiveLow
-            ? pack.weights.W2.high
-            : pack.weights.W2.low;
-        break;
-      }
-      case "W3": {
-        contributions.W3 =
-          value >= pack.thresholds.w3RecoveryHigh ? pack.weights.W3.high : pack.weights.W3.low;
-        break;
-      }
-      case "W4": {
-        contributions.W4 =
-          value >= pack.thresholds.w4SpeedHigh ? pack.weights.W4.high : pack.weights.W4.low;
-        break;
-      }
-      case "W5": {
-        contributions.W5 =
-          value >= pack.thresholds.w5DamageHigh ? pack.weights.W5.high : pack.weights.W5.low;
-        break;
-      }
-      case "W6": {
-        contributions.W6 = input.profile.usesArmour
-          ? pack.weights.W6.dependent
-          : pack.weights.W6.independent;
-        break;
-      }
-      case "W7": {
-        contributions.W7 = input.profile.needsCooldown
-          ? pack.weights.W7.dependent
-          : pack.weights.W7.independent;
-        break;
-      }
-      case "W8": {
-        contributions.W8 = input.profile.usesElementalDamage
-          ? pack.weights.W8.dependent
-          : pack.weights.W8.independent;
-        break;
-      }
+    const pattern = patternById.get(id);
+    if (!pattern) {
+      issueSet.add("UNKNOWN_MOD");
+      continue;
     }
+    contributions[id] = scoreMod(pattern, value, input.profile, w1Simulation);
   }
 
-  if (
-    uniqueMods.has("W1") &&
-    (contributions.W1 ?? 0) > 0 &&
-    uniqueMods.has("W5")
-  ) {
+  if (uniqueMods.has("W1") && (contributions.W1 ?? 0) > 0 && uniqueMods.has("W5")) {
     contributions.B1 = pack.weights.B1;
   }
 
@@ -157,9 +169,9 @@ export function evaluate(input: AnalysisInput, pack: RulePack = DEMO_RULE_PACK):
     .sort();
 
   const sortedIssues = Array.from(issueSet).sort();
-  const rawScore = Object.values(contributions).reduce((sum, pts) => sum + (pts ?? 0), 0);
+  const rawScore = Object.values(contributions).reduce<number>((sum, pts) => sum + (pts ?? 0), 0);
 
-  let verdict: Exclude<AnalysisResult["verdict"], never>;
+  let verdict: AnalysisResult["verdict"];
   let score: number | null;
   let reportedRawScore: number | null;
 
@@ -200,26 +212,40 @@ export function evaluate(input: AnalysisInput, pack: RulePack = DEMO_RULE_PACK):
     });
   }
 
-  const contributionEntries = (Object.entries(contributions) as Array<[ContributionId, number]>).sort(
-    ([idA, ptsA], [idB, ptsB]) => {
-      if (ptsB !== ptsA) {
-        return ptsB - ptsA;
-      }
-      return idA.localeCompare(idB);
-    }
-  );
+  const contributionDetails: ContributionDetail[] = Object.entries(contributions)
+    .filter((entry): entry is [string, number] => entry[1] !== undefined)
+    .sort(([idA, ptsA], [idB, ptsB]) => (ptsB !== ptsA ? ptsB - ptsA : idA.localeCompare(idB)))
+    .map(([id, points]) => ({
+      id,
+      label: resolveContributionLabel(id, patternById),
+      points
+    }));
 
-  for (const [id, points] of contributionEntries) {
+  for (const { id, label, points } of contributionDetails) {
     reasons.push({
       kind: "contribution",
       code: id,
       points,
-      text: `${id}: ${CONTRIBUTION_LABELS[id]} (+${points})`
+      text: `${id}: ${label} (+${points})`
     });
   }
 
-  const recognizedUnique = input.recognizedUniqueModCount ?? uniqueMods.size;
-  const totalCandidates = input.totalCandidateLines ?? uniqueMods.size;
+  if (
+    sortedIssues.length === 0 &&
+    contributionDetails.length === 0 &&
+    recognizedNeutralCount > 0
+  ) {
+    reasons.push({
+      kind: "contribution",
+      code: "NEUTRAL",
+      points: 0,
+      text: "Recognized neutral/content modifiers only (+0)"
+    });
+  }
+
+  const recognizedUnique =
+    input.recognizedUniqueModCount ?? uniqueMods.size + recognizedNeutralCount;
+  const totalCandidates = input.totalCandidateLines ?? uniqueMods.size + recognizedNeutralCount;
   const coverage: CoverageInfo = {
     recognizedUnique,
     totalCandidates,
@@ -234,6 +260,7 @@ export function evaluate(input: AnalysisInput, pack: RulePack = DEMO_RULE_PACK):
     score,
     rawScore: reportedRawScore,
     contributions,
+    contributionDetails,
     matchedAvoid,
     issues: sortedIssues,
     reasons,
