@@ -6,10 +6,15 @@ on:
   workflow_dispatch:
     inputs:
       include_macos:
-        description: "Also build unsigned macOS arm64 DMG (artifact-only)"
+        description: "Also build unsigned macOS arm64 DMG (artifact-only unless release_tag is set)"
         type: boolean
         required: false
         default: false
+      release_tag:
+        description: "Optional existing GitHub Release tag (e.g. exilense-v0.1.2) to attach built binaries to"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -27,7 +32,7 @@ jobs:
     steps:
       - name: Run release-please
         id: release
-        uses: googleapis/release-please-action@v4
+        uses: googleapis/release-please-action@v5
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
@@ -37,16 +42,16 @@ jobs:
     needs: [release-please]
     if: >-
       ${{
-        always() &&
+        !cancelled() &&
         (
           github.event_name == 'workflow_dispatch' ||
-          needs.release-please.outputs.release_created == 'true'
+          (needs.release-please.result == 'success' && needs.release-please.outputs.release_created == 'true')
         )
       }}
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -100,7 +105,7 @@ jobs:
           Get-ChildItem -Path release-assets | Format-Table Name, Length
 
       - name: Upload Windows binary artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: exilense-windows-x64
           path: release-assets/*
@@ -109,11 +114,11 @@ jobs:
   build-macos:
     name: Build macOS arm64 DMG
     needs: [release-please]
-    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.include_macos == true }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.include_macos == true }}
     runs-on: macos-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -145,7 +150,7 @@ jobs:
           ls -lh release-assets-macos
 
       - name: Upload macOS binary artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: exilense-macos-arm64
           path: release-assets-macos/*
@@ -157,14 +162,17 @@ jobs:
     needs: [release-please, build-windows, build-macos]
     if: >-
       ${{
-        always() &&
-        needs.release-please.outputs.release_created == 'true' &&
+        !cancelled() &&
+        (
+          (github.event_name == 'push' && needs.release-please.result == 'success' && needs.release-please.outputs.release_created == 'true') ||
+          (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+        ) &&
         needs.build-windows.result == 'success' &&
         (needs.build-macos.result == 'success' || needs.build-macos.result == 'skipped')
       }}
     steps:
       - name: Download build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: dist-release
           merge-multiple: true
@@ -172,17 +180,26 @@ jobs:
       - name: Merge checksums, upload assets, and append PoE 2 notice
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.tag_name }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_PLEASE_TAG: ${{ needs.release-please.outputs.tag_name }}
+          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
         shell: bash
         run: |
           set -euo pipefail
-          cat dist-release/SHA256SUMS-*.txt | sort -k2 > dist-release/SHA256SUMS.txt
+          TAG="${RELEASE_PLEASE_TAG:-${RELEASE_TAG_INPUT}}"
+          if [[ -z "${TAG}" ]]; then
+            echo "No release tag resolved." >&2
+            exit 1
+          fi
+
+          cat dist-release/SHA256SUMS-*.txt | tr -d '\r' | sort -k2 > dist-release/SHA256SUMS.txt
           rm -f dist-release/SHA256SUMS-*.txt
 
-          gh release upload "${TAG}" dist-release/* --clobber
+          gh release upload "${TAG}" dist-release/* --repo "${GH_REPO}" --clobber
 
-          gh release view "${TAG}" --json body -q .body > /tmp/release-notes.md
-          cat >> /tmp/release-notes.md <<'EOF'
+          gh release view "${TAG}" --repo "${GH_REPO}" --json body -q .body > /tmp/release-notes.md
+          if ! grep -Fq "### Important notices" /tmp/release-notes.md; then
+            cat >> /tmp/release-notes.md <<'EOF'
 
           ### Important notices
           - **Path of Exile 2 only:** Supports Magic and Rare identified Waystones.
@@ -190,6 +207,6 @@ jobs:
           - **Independent project:** ExiLense is not affiliated with or endorsed by Grinding Gear Games.
           - **Unsigned binaries:** Windows SmartScreen may warn on unsigned personal builds.
           EOF
-
-          gh release edit "${TAG}" --notes-file /tmp/release-notes.md
+            gh release edit "${TAG}" --repo "${GH_REPO}" --notes-file /tmp/release-notes.md
+          fi
           ls -lh dist-release
