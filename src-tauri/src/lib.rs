@@ -1,13 +1,16 @@
 pub mod commands;
 pub mod db;
+pub mod gamedata;
 pub mod hotkey;
 pub mod overlay;
 
 use commands::AppState;
 use db::DatabaseManager;
+use gamedata::GameDataManager;
 use hotkey::{ArboardClipboardReader, HotkeyAction, HotkeyController, ShortcutEdge};
-use overlay::{configure_passive_overlay, OverlayTimerState};
+use overlay::{set_webview_low_memory_target, OverlayTimerState};
 use serde::Serialize;
+use std::path::Path;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::ShortcutState;
@@ -107,6 +110,20 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("exilense"));
+            let app_local_data_dir = app.path().app_local_data_dir().ok();
+            let resource_dir = app.path().resource_dir().ok();
+            let exe_dir = std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(Path::to_path_buf));
+            let cwd = std::env::current_dir().ok();
+            let gamedata_candidates = GameDataManager::resolve_candidates(
+                Some(app_data_dir.as_path()),
+                app_local_data_dir.as_deref(),
+                resource_dir.as_deref(),
+                exe_dir.as_deref(),
+                cwd.as_deref(),
+            );
+            let gamedata = GameDataManager::open(gamedata_candidates);
             let db = DatabaseManager::open_at(&app_data_dir);
             let initial_shortcut = db
                 .get_settings()
@@ -115,12 +132,29 @@ pub fn run() {
 
             app.manage(AppState {
                 db: Mutex::new(db),
+                gamedata: Mutex::new(gamedata),
                 hotkey: Mutex::new(HotkeyController::new(ArboardClipboardReader, initial_shortcut)),
                 overlay_timer: OverlayTimerState::default(),
             });
 
-            if let Some(overlay) = app.get_webview_window("overlay") {
-                configure_passive_overlay(&overlay);
+            if let Some(main_win) = app.get_webview_window("main") {
+                set_webview_low_memory_target(&main_win);
+                let main_clone = main_win.clone();
+                main_win.on_window_event(move |event| match event {
+                    tauri::WindowEvent::Resized(_) => {
+                        if main_clone.is_minimized().unwrap_or(false) {
+                            set_webview_low_memory_target(&main_clone);
+                        }
+                    }
+                    tauri::WindowEvent::CloseRequested { .. } => {
+                        if let Some(overlay) =
+                            main_clone.app_handle().get_webview_window("overlay")
+                        {
+                            let _ = overlay.close();
+                        }
+                    }
+                    _ => {}
+                });
             }
             Ok(())
         })
@@ -142,6 +176,14 @@ pub fn run() {
             commands::complete_hotkey_request,
             commands::show_overlay_summary,
             commands::hide_overlay,
+            commands::get_gamedata_status,
+            commands::reload_gamedata,
+            commands::list_gamedata_waystone_mods,
+            commands::search_gamedata_catalog,
+            commands::list_gamedata_snapshots,
+            commands::list_gamedata_history,
+            commands::list_patch_changelogs,
+            commands::get_patch_changelog,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ExiLense");

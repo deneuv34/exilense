@@ -1,12 +1,21 @@
 use crate::db::{AppSettings, BackupEntry, DatabaseManager, DbStatus, Profile, SaveProfilePayload, SettingsPatch};
+use crate::gamedata::{GameDataManager, GameDataSummaryResponse};
 use crate::hotkey::{ArboardClipboardReader, HotkeyController, HotkeyStatus};
-use crate::overlay::{hide_passive_overlay, show_passive_overlay, OverlayCorner, OverlaySummary, OverlayTimerState};
+use crate::overlay::{
+    close_passive_overlay, ensure_overlay_window, hide_passive_overlay, show_passive_overlay,
+    OverlayCorner, OverlaySummary, OverlayTimerState,
+};
+use exilense_backend::{
+    CatalogItemRecord, HistoryEventRecord, PatchChangelogDetail, PatchChangelogSummary,
+    SnapshotRecord, WaystoneModRecord,
+};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
 pub struct AppState {
     pub db: Mutex<DatabaseManager>,
+    pub gamedata: Mutex<GameDataManager>,
     pub hotkey: Mutex<HotkeyController<ArboardClipboardReader>>,
     pub overlay_timer: OverlayTimerState,
 }
@@ -63,13 +72,20 @@ pub fn get_settings(window: WebviewWindow, state: State<'_, AppState>) -> Result
 
 #[tauri::command]
 pub fn update_settings(
+    app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
     patch: SettingsPatch,
 ) -> Result<AppSettings, String> {
     require_main_window(&window)?;
-    let mut db = state.db.lock().map_err(|_| "DB_LOCK_ERROR".to_string())?;
-    db.update_settings(patch).map_err(|err| err.to_string())
+    let updated = {
+        let mut db = state.db.lock().map_err(|_| "DB_LOCK_ERROR".to_string())?;
+        db.update_settings(patch).map_err(|err| err.to_string())?
+    };
+    if updated.display_mode == "window" {
+        close_passive_overlay(&app, &state.overlay_timer);
+    }
+    Ok(updated)
 }
 
 #[tauri::command]
@@ -184,7 +200,7 @@ pub fn complete_hotkey_request(
 }
 
 #[tauri::command]
-pub fn show_overlay_summary(
+pub async fn show_overlay_summary(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -192,10 +208,9 @@ pub fn show_overlay_summary(
     corner: OverlayCorner,
 ) -> Result<(), String> {
     require_main_window(&window)?;
-    if let Some(overlay) = app.get_webview_window("overlay") {
-        show_passive_overlay(&overlay, Some(&window), corner, summary, &state.overlay_timer)?;
-    }
-    Ok(())
+    summary.validate()?;
+    let overlay = ensure_overlay_window(&app, &summary, corner, &state.overlay_timer)?;
+    show_passive_overlay(&overlay, Some(&window), corner, summary, &state.overlay_timer)
 }
 
 #[tauri::command]
@@ -209,4 +224,123 @@ pub fn hide_overlay(
         hide_passive_overlay(&overlay, &state.overlay_timer);
     }
     Ok(())
+}
+
+#[tauri::command]
+pub fn get_gamedata_status(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<GameDataSummaryResponse, String> {
+    require_main_window(&window)?;
+    let gd = state
+        .gamedata
+        .lock()
+        .map_err(|_| "GAMEDATA_LOCK_ERROR".to_string())?;
+    Ok(gd.summary())
+}
+
+#[tauri::command]
+pub fn reload_gamedata(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<GameDataSummaryResponse, String> {
+    require_main_window(&window)?;
+    let mut gd = state
+        .gamedata
+        .lock()
+        .map_err(|_| "GAMEDATA_LOCK_ERROR".to_string())?;
+    Ok(gd.reload())
+}
+
+#[tauri::command]
+pub fn list_gamedata_waystone_mods(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    search: Option<String>,
+    limit: Option<usize>,
+) -> Result<Vec<WaystoneModRecord>, String> {
+    require_main_window(&window)?;
+    let gd = state
+        .gamedata
+        .lock()
+        .map_err(|_| "GAMEDATA_LOCK_ERROR".to_string())?;
+    gd.list_waystone_mods(search.as_deref(), limit)
+}
+
+#[tauri::command]
+pub fn search_gamedata_catalog(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    entity_type: Option<String>,
+    query: Option<String>,
+    limit: Option<usize>,
+) -> Result<Vec<CatalogItemRecord>, String> {
+    require_main_window(&window)?;
+    let gd = state
+        .gamedata
+        .lock()
+        .map_err(|_| "GAMEDATA_LOCK_ERROR".to_string())?;
+    gd.search_catalog(entity_type.as_deref(), query.as_deref(), limit)
+}
+
+#[tauri::command]
+pub fn list_gamedata_snapshots(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<Vec<SnapshotRecord>, String> {
+    require_main_window(&window)?;
+    let gd = state
+        .gamedata
+        .lock()
+        .map_err(|_| "GAMEDATA_LOCK_ERROR".to_string())?;
+    gd.list_snapshots()
+}
+
+#[tauri::command]
+pub fn list_gamedata_history(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    game_version: Option<String>,
+    entity_type: Option<String>,
+    change_type: Option<String>,
+    limit: Option<usize>,
+) -> Result<Vec<HistoryEventRecord>, String> {
+    require_main_window(&window)?;
+    let gd = state
+        .gamedata
+        .lock()
+        .map_err(|_| "GAMEDATA_LOCK_ERROR".to_string())?;
+    gd.list_history(
+        game_version.as_deref(),
+        entity_type.as_deref(),
+        change_type.as_deref(),
+        limit,
+    )
+}
+
+#[tauri::command]
+pub fn list_patch_changelogs(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<Vec<PatchChangelogSummary>, String> {
+    require_main_window(&window)?;
+    let gd = state
+        .gamedata
+        .lock()
+        .map_err(|_| "GAMEDATA_LOCK_ERROR".to_string())?;
+    gd.list_changelogs()
+}
+
+#[tauri::command]
+pub fn get_patch_changelog(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    patch_version: String,
+) -> Result<Option<PatchChangelogDetail>, String> {
+    require_main_window(&window)?;
+    let gd = state
+        .gamedata
+        .lock()
+        .map_err(|_| "GAMEDATA_LOCK_ERROR".to_string())?;
+    gd.get_changelog(&patch_version)
 }
