@@ -1,124 +1,139 @@
-use exilense_backend::config::AppConfig;
-use exilense_backend::store::{KeyValueStore, ValkeyStore};
-use exilense_backend::{build_router, AppState};
-use std::net::SocketAddr;
-use std::sync::Arc;
-use tokio::net::TcpListener;
-use tracing::{error, info, warn};
-use tracing_subscriber::EnvFilter;
+use clap::{Parser, Subcommand};
+use exilense_backend::sync::{run_sync, SyncOptions};
+use exilense_backend::{GameDataStore, DEFAULT_SOURCE_REPO};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "exilense-gamedata",
+    about = "Local SQLite Path of Exile 2 game-data and patch changelog CLI"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    Sync {
+        #[arg(long)]
+        db: PathBuf,
+        #[arg(long)]
+        git_ref: Option<String>,
+        #[arg(long, value_delimiter = ',')]
+        history_refs: Vec<String>,
+        #[arg(long, default_value_t = false)]
+        skip_changelogs: bool,
+        #[arg(long, default_value_t = false)]
+        include_ea_forum: bool,
+    },
+    Status {
+        #[arg(long)]
+        db: PathBuf,
+    },
+    History {
+        #[arg(long)]
+        db: PathBuf,
+        #[arg(long)]
+        version: Option<String>,
+        #[arg(long)]
+        entity_type: Option<String>,
+        #[arg(long)]
+        change_type: Option<String>,
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+    },
+    Changelogs {
+        #[arg(long)]
+        db: PathBuf,
+        #[arg(long)]
+        version: Option<String>,
+    },
+    Search {
+        #[arg(long)]
+        db: PathBuf,
+        #[arg(long)]
+        entity_type: Option<String>,
+        #[arg(long)]
+        query: Option<String>,
+        #[arg(long, default_value_t = 25)]
+        limit: usize,
+    },
+}
 
 #[tokio::main]
-async fn main() {
-    init_tracing();
-
-    let config = match AppConfig::from_env() {
-        Ok(cfg) => cfg,
+async fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match execute(cli).await {
+        Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            error!("configuration error: {err}");
-            std::process::exit(1);
+            eprintln!("error: {err}");
+            ExitCode::FAILURE
         }
-    };
-
-    let bind_addr: SocketAddr = match config.bind_addr.parse() {
-        Ok(addr) => addr,
-        Err(err) => {
-            error!("invalid BIND_ADDR '{}': {err}", config.bind_addr);
-            std::process::exit(1);
-        }
-    };
-
-    let store: Arc<dyn KeyValueStore> = match ValkeyStore::connect(&config.valkey_url).await {
-        Ok(valkey) => {
-            info!("connected to Valkey backing store");
-            Arc::new(valkey)
-        }
-        Err(err) => {
-            error!("failed to connect to Valkey store: {err}");
-            std::process::exit(1);
-        }
-    };
-
-    if !config.oauth_configured() {
-        warn!(
-            callback_url = %config.advertised_callback_url(),
-            "starting in standby mode: POE_CLIENT_ID / POE_CLIENT_SECRET are not set yet"
-        );
-    } else {
-        info!(
-            callback_url = %config.advertised_callback_url(),
-            profile_ttl_secs = config.cache_ttl.profile_secs,
-            characters_ttl_secs = config.cache_ttl.characters_secs,
-            stale_window_secs = config.cache_ttl.stale_window_secs,
-            "GGG Path of Exile 2 OAuth 2.1 backend initialized"
-        );
-    }
-
-    let state = match AppState::build(config, store) {
-        Ok(s) => s,
-        Err(err) => {
-            error!("failed to initialize application state: {err}");
-            std::process::exit(1);
-        }
-    };
-
-    let app = build_router(state);
-    let listener = match TcpListener::bind(bind_addr).await {
-        Ok(l) => l,
-        Err(err) => {
-            error!("failed to bind {bind_addr}: {err}");
-            std::process::exit(1);
-        }
-    };
-
-    info!(%bind_addr, "exilense-backend listening");
-
-    if let Err(err) = axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-    {
-        error!("server error: {err}");
-        std::process::exit(1);
     }
 }
 
-fn init_tracing() {
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("exilense_backend=info,tower_http=info"));
-
-    let json_logs = std::env::var("LOG_FORMAT")
-        .map(|v| v.eq_ignore_ascii_case("json"))
-        .unwrap_or(true);
-
-    if json_logs {
-        tracing_subscriber::fmt()
-            .with_env_filter(filter)
-            .json()
-            .flatten_event(true)
-            .init();
-    } else {
-        tracing_subscriber::fmt().with_env_filter(filter).init();
-    }
-}
-
-async fn shutdown_signal() {
-    let ctrl_c = async {
-        let _ = tokio::signal::ctrl_c().await;
-    };
-
-    #[cfg(unix)]
-    let terminate = async {
-        if let Ok(mut sigterm) =
-            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-        {
-            sigterm.recv().await;
+async fn execute(cli: Cli) -> exilense_backend::Result<()> {
+    match cli.command {
+        Command::Sync {
+            db,
+            git_ref,
+            history_refs,
+            skip_changelogs,
+            include_ea_forum,
+        } => {
+            let options = SyncOptions {
+                source_repo: DEFAULT_SOURCE_REPO.to_string(),
+                git_ref,
+                history_refs,
+                skip_changelogs,
+                include_ea_forum,
+            };
+            let outcome = run_sync(&db, &options).await?;
+            println!("{}", serde_json::to_string_pretty(&outcome)?);
         }
-    };
-
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-
-    tokio::select! {
-        _ = ctrl_c => info!("received Ctrl+C, shutting down gracefully"),
-        _ = terminate => info!("received SIGTERM, shutting down gracefully"),
+        Command::Status { db } => {
+            let store = GameDataStore::open_read_only(&db)?;
+            let status = store.status()?;
+            println!("{}", serde_json::to_string_pretty(&status)?);
+        }
+        Command::History {
+            db,
+            version,
+            entity_type,
+            change_type,
+            limit,
+        } => {
+            let store = GameDataStore::open_read_only(&db)?;
+            let events = store.list_history(
+                version.as_deref(),
+                entity_type.as_deref(),
+                change_type.as_deref(),
+                limit,
+            )?;
+            println!("{}", serde_json::to_string_pretty(&events)?);
+        }
+        Command::Changelogs { db, version } => {
+            let store = GameDataStore::open_read_only(&db)?;
+            if let Some(ver) = version {
+                let detail = store.get_changelog(&ver)?;
+                println!("{}", serde_json::to_string_pretty(&detail)?);
+            } else {
+                let list = store.list_changelogs()?;
+                println!("{}", serde_json::to_string_pretty(&list)?);
+            }
+        }
+        Command::Search {
+            db,
+            entity_type,
+            query,
+            limit,
+        } => {
+            let store = GameDataStore::open_read_only(&db)?;
+            let matches = store.search_catalog(entity_type.as_deref(), query.as_deref(), limit)?;
+            println!("{}", serde_json::to_string_pretty(&matches)?);
+        }
     }
+    Ok(())
 }
