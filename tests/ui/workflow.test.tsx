@@ -5,7 +5,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { DEMO_SAMPLES } from "../../src/domain/demoSamples";
 import { App } from "../../src/main/App";
 import { OverlayApp } from "../../src/overlay/OverlayApp";
-import { resetMockIpcState, showOverlaySummary } from "../../src/shared/ipc";
+import {
+  resetMockIpcState,
+  setMockGameDataAvailable,
+  showOverlaySummary
+} from "../../src/shared/ipc";
 
 describe("ExiLense UI workflows (EX-08, QA-05, QA-07, QA-08, QA-17)", () => {
   beforeEach(() => {
@@ -205,5 +209,61 @@ describe("ExiLense UI workflows (EX-08, QA-05, QA-07, QA-08, QA-17)", () => {
     expect(screen.getByText("W2: Extra Chaos (+30)")).toBeInTheDocument();
     expect(screen.getByText("DEMO")).toBeInTheDocument();
     expect(screen.getByText("UNVERIFIED")).toBeInTheDocument();
+  });
+
+  it("renders Game Data & Patches tab across changelogs, history, waystone mods, and catalog", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByText("Data: PoE 2 1.0.1.2.2")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Game Data & Patches" }));
+
+    const summaryRegion = await screen.findByRole("region", { name: "Local game data summary" });
+    expect(within(summaryRegion).getByText("PoE 2 1.0.1.2.2")).toBeInTheDocument();
+    expect(within(summaryRegion).getByText("Commit a81cb43")).toBeInTheDocument();
+
+    const detailRegion = await screen.findByRole("region", { name: "Patch changelog detail" });
+    expect(within(detailRegion).getByText("Path of Exile 2 Patch 1.0.1")).toBeInTheDocument();
+    expect(
+      within(detailRegion).getByText("Adjusted Waystone (Tier 15) modifier weighting.")
+    ).toBeInTheDocument();
+    expect(
+      within(detailRegion).getByText("Unique: UniqueAstramentis")
+    ).toBeInTheDocument();
+    expect(detailRegion.querySelector("a[href]")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /Patch 1\.0\.0c/i }));
+    expect(
+      await within(detailRegion).findByText("Fixed Shadow Illusion detonation timing.")
+    ).toBeInTheDocument();
+    expect(within(detailRegion).getByText("2 revisions")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Historical Changes" }));
+    const historyRegion = await screen.findByRole("region", { name: "Historical entity changes" });
+    expect(await within(historyRegion).findByText("Shadow Illusion")).toBeInTheDocument();
+    expect(within(historyRegion).getByText("Compulsive Glare")).toBeInTheDocument();
+
+    await user.selectOptions(within(historyRegion).getByLabelText("History change type"), "added");
+    expect(await within(historyRegion).findByText("Compulsive Glare")).toBeInTheDocument();
+    expect(within(historyRegion).queryByText("Shadow Illusion")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Waystone Mods" }));
+    const modsRegion = await screen.findByRole("region", { name: "Waystone modifiers database" });
+    expect(await within(modsRegion).findByText("of Chaos")).toBeInTheDocument();
+    await user.type(within(modsRegion).getByLabelText("Search waystone mods"), "Overpowering");
+    expect(await within(modsRegion).findByText("of Overpowering")).toBeInTheDocument();
+    expect(within(modsRegion).queryByText("of Chaos")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Items & Catalog" }));
+    const catalogRegion = await screen.findByRole("region", { name: "Game items and catalog" });
+    await user.selectOptions(within(catalogRegion).getByLabelText("Catalog entity type"), "unique");
+    expect(await within(catalogRegion).findByText("Astramentis")).toBeInTheDocument();
+    expect(within(catalogRegion).queryByText("Waystone (Tier 15)")).not.toBeInTheDocument();
+
+    setMockGameDataAvailable(false);
+    await user.click(screen.getByRole("button", { name: "Reload Local DB" }));
+    expect(await screen.findByText("DB Unavailable")).toBeInTheDocument();
+    expect(screen.getByText("bun run gamedata:sync")).toBeInTheDocument();
   });
 });

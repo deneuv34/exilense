@@ -55,21 +55,8 @@ pub async fn run_sync(db_path: impl AsRef<Path>, options: &SyncOptions) -> Resul
         let resolved_commit =
             resolve_github_commit(&client, &options.source_repo, &git_ref).await?;
 
-        if store.has_snapshot_commit(&resolved_commit)? {
-            let empty_probe = crate::model::SnapshotInput {
-                game_version: String::new(),
-                source_commit: resolved_commit,
-                source_repo: options.source_repo.clone(),
-                synced_at: None,
-                item_classes: Vec::new(),
-                mods: Vec::new(),
-                stat_translations: Vec::new(),
-                base_items: Vec::new(),
-                uniques: Vec::new(),
-                skill_gems: Vec::new(),
-                buffs: Vec::new(),
-            };
-            snapshots.push(store.ingest_snapshot(&empty_probe)?);
+        if let Some(existing) = store.find_sync_report_by_commit(&resolved_commit)? {
+            snapshots.push(existing);
             continue;
         }
 

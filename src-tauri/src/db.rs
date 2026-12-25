@@ -319,6 +319,15 @@ fn probe_writable(dir: &Path) -> Result<(), std::io::Error> {
     Ok(())
 }
 
+fn inspect_existing_schema_read_only(db_path: &Path) -> Result<u32, String> {
+    let ro_flags =
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let ro_conn = Connection::open_with_flags(db_path, ro_flags)
+        .map_err(|err| format!("Could not inspect existing database ({err}). Running in temporary mode."))?;
+    read_user_version(&ro_conn)
+        .map_err(|err| format!("Could not read database version ({err}). Running in temporary mode."))
+}
+
 impl DatabaseManager {
     pub fn open_at(db_dir: &Path) -> Self {
         let db_path = db_dir.join("exilense.db");
@@ -341,48 +350,27 @@ impl DatabaseManager {
         }
 
         if db_path.exists() {
-            // Inspect schema version read-only first so we never mutate a newer DB file.
-            let ro_flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
-                | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
-            match Connection::open_with_flags(&db_path, ro_flags) {
-                Ok(ro_conn) => {
-                    let version = match read_user_version(&ro_conn) {
-                        Ok(v) => v,
-                        Err(err) => {
-                            return open_ephemeral(
-                                db_path,
-                                backup_dir,
-                                format!("Could not read database version ({err}). Running in temporary mode."),
-                            );
-                        }
-                    };
-                    drop(ro_conn);
+            let version = match inspect_existing_schema_read_only(&db_path) {
+                Ok(v) => v,
+                Err(reason) => return open_ephemeral(db_path, backup_dir, reason),
+            };
 
-                    if version > CURRENT_SCHEMA_VERSION {
-                        return open_ephemeral(
-                            db_path,
-                            backup_dir,
-                            format!(
-                                "Existing database schema v{version} is newer than supported v{CURRENT_SCHEMA_VERSION}. Original file was left untouched."
-                            ),
-                        );
-                    }
+            if version > CURRENT_SCHEMA_VERSION {
+                return open_ephemeral(
+                    db_path,
+                    backup_dir,
+                    format!(
+                        "Existing database schema v{version} is newer than supported v{CURRENT_SCHEMA_VERSION}. Original file was left untouched."
+                    ),
+                );
+            }
 
-                    if version > 0 && version < CURRENT_SCHEMA_VERSION {
-                        if let Err(err) = copy_backup(&db_path, &backup_dir, version) {
-                            return open_ephemeral(
-                                db_path,
-                                backup_dir,
-                                format!("Pre-migration backup failed ({err}). Running in temporary mode."),
-                            );
-                        }
-                    }
-                }
-                Err(err) => {
+            if version > 0 && version < CURRENT_SCHEMA_VERSION {
+                if let Err(err) = copy_backup(&db_path, &backup_dir, version) {
                     return open_ephemeral(
                         db_path,
                         backup_dir,
-                        format!("Could not inspect existing database ({err}). Running in temporary mode."),
+                        format!("Pre-migration backup failed ({err}). Running in temporary mode."),
                     );
                 }
             }
@@ -858,7 +846,6 @@ mod tests {
         assert_eq!(created.energy_shield, Some(0));
         assert_eq!(created.armour, None);
 
-        // Case-insensitive duplicate rejected
         assert!(matches!(
             db.save_profile(sample_payload("duelist bleed")),
             Err(DbError::DuplicateName)
@@ -873,11 +860,9 @@ mod tests {
         db.set_active_profile(Some(created.id.clone())).unwrap();
         drop(db);
 
-        // Reopen and verify persistence
         let mut reopened = DatabaseManager::open_at(dir.path());
         assert_eq!(reopened.get_settings().unwrap().active_profile_id, Some(created.id.clone()));
 
-        // Verify no raw marker strings or clipboard columns exist in DB file
         let bytes = fs::read(dir.path().join("exilense.db")).unwrap();
         let text = String::from_utf8_lossy(&bytes);
         assert!(!text.contains("Item Class: Waystones"));

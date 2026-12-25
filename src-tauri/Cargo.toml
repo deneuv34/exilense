@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-global-shortcut = "2"
+exilense-backend = { path = "../backend", default-features = false }
 rusqlite = { version = "0.32", features = ["bundled"] }
 arboard = "3"
 serde = { version = "1", features = ["derive"] }

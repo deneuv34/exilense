@@ -520,12 +520,18 @@ pub fn parse_repoe_snapshot(
 }
 
 #[cfg(feature = "sync")]
+fn is_immutable_commit_sha(value: &str) -> bool {
+    (7..=40).contains(&value.len()) && value.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+#[cfg(feature = "sync")]
 pub async fn resolve_github_commit(
     client: &reqwest::Client,
     source_repo: &str,
     git_ref: &str,
 ) -> Result<String> {
-    let url = format!("https://api.github.com/repos/{source_repo}/commits/{git_ref}");
+    let trimmed_ref = git_ref.trim();
+    let url = format!("https://api.github.com/repos/{source_repo}/commits/{trimmed_ref}");
     let response = client
         .get(&url)
         .header("Accept", "application/vnd.github.sha")
@@ -535,18 +541,29 @@ pub async fn resolve_github_commit(
     match response {
         Ok(resp) if resp.status().is_success() => {
             let sha = resp.text().await?.trim().to_string();
-            if sha.len() >= 7 && sha.chars().all(|c| c.is_ascii_hexdigit()) {
+            if is_immutable_commit_sha(&sha) {
                 Ok(sha)
             } else {
-                Ok(git_ref.to_string())
+                Err(BackendError::Upstream {
+                    source_name: "github",
+                    detail: format!(
+                        "unexpected non-SHA commit response while resolving ref '{trimmed_ref}'"
+                    ),
+                })
             }
         }
-        Ok(resp) if resp.status().as_u16() == 403 || resp.status().as_u16() == 429 => {
-            Ok(git_ref.to_string())
+        Ok(resp)
+            if (resp.status().as_u16() == 403 || resp.status().as_u16() == 429)
+                && is_immutable_commit_sha(trimmed_ref) =>
+        {
+            Ok(trimmed_ref.to_ascii_lowercase())
         }
         Ok(resp) => Err(BackendError::Upstream {
             source_name: "github",
-            detail: format!("failed to resolve ref '{git_ref}' (HTTP {})", resp.status()),
+            detail: format!(
+                "failed to resolve ref '{trimmed_ref}' to an immutable commit SHA (HTTP {})",
+                resp.status()
+            ),
         }),
         Err(err) => Err(BackendError::Http(err)),
     }

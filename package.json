@@ -13,8 +13,10 @@
     "test:watch": "vitest",
     "tauri": "tauri",
     "rust:test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "backend:test": "cargo test --manifest-path backend/Cargo.toml --no-default-features && cargo test --manifest-path backend/Cargo.toml --all-targets",
+    "gamedata:sync": "bun scripts/sync-gamedata.ts",
     "verify:samples": "bun scripts/verify-samples.ts",
-    "check": "bun run typecheck && bun run test && bun run build && bun run rust:test"
+    "check": "bun run typecheck && bun run test && bun run build && bun run rust:test && bun run backend:test"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

@@ -56,6 +56,35 @@ impl GameDataStore {
         Ok(Self { conn })
     }
 
+    pub fn find_sync_report_by_commit(&self, source_commit: &str) -> Result<Option<SyncReport>> {
+        let row = self
+            .conn
+            .query_row(
+                "SELECT id, game_version, summary_json FROM data_snapshots WHERE source_commit = ?1",
+                [source_commit],
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                },
+            )
+            .optional()?;
+        Ok(row.map(|(snapshot_id, game_version, summary_json)| {
+            let summary: crate::model::SnapshotSummary =
+                serde_json::from_str(&summary_json).unwrap_or_default();
+            SyncReport {
+                snapshot_id,
+                game_version,
+                source_commit: source_commit.to_string(),
+                already_synced: true,
+                is_initial_baseline: summary.is_initial_baseline,
+                summary,
+            }
+        }))
+    }
+
     pub fn has_snapshot_commit(&self, source_commit: &str) -> Result<bool> {
         let exists: Option<i64> = self
             .conn

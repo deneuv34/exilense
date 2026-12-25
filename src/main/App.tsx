@@ -15,6 +15,7 @@ import {
   enableHotkeySession,
   factoryReset,
   getDbStatus,
+  getGameDataStatus,
   getHotkeyStatus,
   getSettings,
   hideOverlay,
@@ -31,17 +32,19 @@ import {
   type AppSettings,
   type BackupEntry,
   type DbStatus,
+  type GameDataSummaryResponse,
   type HotkeyStatus,
   type SaveProfilePayload
 } from "../shared/ipc";
 import { AboutPanel } from "./components/AboutPanel";
 import { AnalyzerPanel } from "./components/AnalyzerPanel";
+import { GameDataPanel } from "./components/GameDataPanel";
 import { OnboardingBanner } from "./components/OnboardingBanner";
 import { ProfileManager } from "./components/ProfileManager";
 import { ResultDetail, type AnalysisState } from "./components/ResultDetail";
 import { SettingsPanel } from "./components/SettingsPanel";
 
-type ActiveTab = "analyze" | "profiles" | "settings" | "about";
+type ActiveTab = "analyze" | "profiles" | "gamedata" | "settings" | "about";
 
 const ANALYSIS_TIMEOUT_MS = 2_000;
 const DETAIL_TTL_MS = 15 * 60 * 1_000;
@@ -79,6 +82,7 @@ export function App() {
     schemaVersion: 1,
     reason: null
   });
+  const [gameDataSummary, setGameDataSummary] = useState<GameDataSummaryResponse | null>(null);
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [hotkeyStatus, setHotkeyStatus] = useState<HotkeyStatus>({
     enabled: false,
@@ -132,19 +136,21 @@ export function App() {
   }, [clearTimers]);
 
   const refreshState = useCallback(async () => {
-    const [loadedProfiles, loadedSettings, loadedDb, loadedBackups, loadedHotkey] =
+    const [loadedProfiles, loadedSettings, loadedDb, loadedBackups, loadedHotkey, loadedGameData] =
       await Promise.all([
         listProfiles(),
         getSettings(),
         getDbStatus(),
         listBackups(),
-        getHotkeyStatus()
+        getHotkeyStatus(),
+        getGameDataStatus()
       ]);
     setProfiles(loadedProfiles);
     setSettings(loadedSettings);
     setDbStatus(loadedDb);
     setBackups(loadedBackups);
     setHotkeyStatus(loadedHotkey);
+    setGameDataSummary(loadedGameData);
   }, []);
 
   useEffect(() => {
@@ -444,6 +450,9 @@ export function App() {
           <span className={activePack?.status === "verified" ? "pill pill-ok" : "pill pill-warn"}>
             {formatPackBadge(activePack)}
           </span>
+          {gameDataSummary?.available && gameDataSummary.status?.gameVersion && (
+            <span className="pill pill-ok">Data: PoE 2 {gameDataSummary.status.gameVersion}</span>
+          )}
           <span className={hotkeyStatus.enabled ? "pill pill-ok" : "pill"}>
             Hotkey: {hotkeyStatus.enabled ? "ON (session)" : "OFF"}
           </span>
@@ -458,6 +467,7 @@ export function App() {
           [
             ["analyze", "Analyze"],
             ["profiles", "Profiles & Defence"],
+            ["gamedata", "Game Data & Patches"],
             ["settings", "Settings"],
             ["about", "About"]
           ] as const
@@ -522,6 +532,13 @@ export function App() {
               clearResult();
               setDemoProfile(DUELIST_DEMO_PROFILE);
             }}
+          />
+        )}
+
+        {tab === "gamedata" && (
+          <GameDataPanel
+            summary={gameDataSummary}
+            onSummaryChange={setGameDataSummary}
           />
         )}
 

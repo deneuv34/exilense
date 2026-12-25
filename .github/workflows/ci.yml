@@ -23,11 +23,15 @@ jobs:
 
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            backend
 
       - name: Install JS dependencies
         run: bun install --frozen-lockfile
@@ -41,7 +45,19 @@ jobs:
       - name: Build frontend bundles
         run: bun run build
 
-      - name: Run Rust unit tests
+      - name: Check backend formatting
+        run: cargo fmt --manifest-path backend/Cargo.toml -- --check
+
+      - name: Lint offline backend library
+        run: cargo clippy --manifest-path backend/Cargo.toml --no-default-features -- -D warnings
+
+      - name: Run backend offline tests
+        run: cargo test --manifest-path backend/Cargo.toml --no-default-features
+
+      - name: Run backend full tests
+        run: cargo test --manifest-path backend/Cargo.toml --all-targets
+
+      - name: Run Tauri Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Compile Windows Rust binary
@@ -71,4 +87,3 @@ jobs:
             exit 1
           }
           Write-Host "Compliance audit passed: 0 forbidden API references."
-
