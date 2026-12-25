@@ -279,9 +279,21 @@ fn init_schema(conn: &mut Connection) -> Result<(), DbError> {
     Ok(())
 }
 
+fn configure_connection(conn: &Connection) -> Result<(), DbError> {
+    conn.execute_batch(
+        "
+        PRAGMA foreign_keys = ON;
+        PRAGMA cache_size = -1024;
+        PRAGMA temp_store = MEMORY;
+        PRAGMA mmap_size = 0;
+        ",
+    )?;
+    Ok(())
+}
+
 fn open_ephemeral(db_path: PathBuf, backup_dir: PathBuf, reason: String) -> DatabaseManager {
     let mut conn = Connection::open_in_memory().expect("in-memory SQLite must succeed");
-    let _ = conn.execute_batch("PRAGMA foreign_keys = ON;");
+    let _ = configure_connection(&conn);
     init_schema(&mut conn).expect("in-memory schema initialization must succeed");
     DatabaseManager {
         conn,
@@ -387,7 +399,7 @@ impl DatabaseManager {
             }
         };
 
-        if let Err(err) = conn.execute_batch("PRAGMA foreign_keys = ON;") {
+        if let Err(err) = configure_connection(&conn) {
             return open_ephemeral(
                 db_path,
                 backup_dir,
@@ -779,7 +791,7 @@ impl DatabaseManager {
 
         fs::copy(&backup_path, &self.db_path)?;
         let mut conn = Connection::open(&self.db_path)?;
-        conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+        configure_connection(&conn)?;
         init_schema(&mut conn)?;
         self.conn = conn;
         Ok(self.status())
@@ -796,12 +808,12 @@ impl DatabaseManager {
                 let _ = fs::remove_file(&self.db_path);
             }
             let mut fresh = Connection::open(&self.db_path)?;
-            fresh.execute_batch("PRAGMA foreign_keys = ON;")?;
+            configure_connection(&fresh)?;
             init_schema(&mut fresh)?;
             self.conn = fresh;
         } else {
             let mut fresh = Connection::open_in_memory()?;
-            fresh.execute_batch("PRAGMA foreign_keys = ON;")?;
+            configure_connection(&fresh)?;
             init_schema(&mut fresh)?;
             self.conn = fresh;
         }
@@ -906,5 +918,26 @@ mod tests {
         db.factory_reset().unwrap();
         assert!(db.list_profiles().unwrap().is_empty());
         assert!(db.list_backups().unwrap().is_empty());
+    }
+
+    #[test]
+    fn configures_bounded_sqlite_memory_pragmas() {
+        let dir = tempdir().unwrap();
+        let db = DatabaseManager::open_at(dir.path());
+        let cache_size: i64 = db
+            .conn
+            .query_row("PRAGMA cache_size", [], |row| row.get(0))
+            .unwrap();
+        let mmap_size: i64 = db
+            .conn
+            .query_row("PRAGMA mmap_size", [], |row| row.get(0))
+            .unwrap();
+        let temp_store: i64 = db
+            .conn
+            .query_row("PRAGMA temp_store", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(cache_size, -1024);
+        assert_eq!(mmap_size, 0);
+        assert_eq!(temp_store, 2);
     }
 }

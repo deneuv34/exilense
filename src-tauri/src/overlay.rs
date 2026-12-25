@@ -1,11 +1,16 @@
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{Emitter, LogicalSize, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder,
+};
 
 pub const OVERLAY_LOGICAL_WIDTH: f64 = 448.0;
 pub const OVERLAY_LOGICAL_HEIGHT: f64 = 320.0;
+
+pub const WEBVIEW2_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-gpu-compositing --in-process-gpu --renderer-process-limit=1 --js-flags=--max-old-space-size=48 --disable-background-networking --disable-component-update --disable-sync --disable-default-apps --disable-extensions";
 
 const ALLOWED_VERDICTS: &[&str] = &["ERROR", "REVIEW", "AVOID", "HIGH", "CAUTION", "LOW"];
 const ALLOWED_DURATIONS: &[u32] = &[4, 8, 15];
@@ -110,6 +115,165 @@ pub fn compute_overlay_position(
 #[derive(Default)]
 pub struct OverlayTimerState {
     pub generation: Arc<AtomicU64>,
+    create_lock: Mutex<()>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InitialOverlayPayload<'a> {
+    summary: &'a OverlaySummary,
+    corner: OverlayCorner,
+}
+
+pub fn build_initial_overlay_script(
+    summary: &OverlaySummary,
+    corner: OverlayCorner,
+) -> Result<String, String> {
+    let json = serde_json::to_string(&InitialOverlayPayload { summary, corner })
+        .map_err(|err| err.to_string())?;
+    let safe_json = json
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029");
+    Ok(format!("window.__EXILENSE_INITIAL_OVERLAY__ = {safe_json};"))
+}
+
+pub fn set_webview_low_memory_target(window: &WebviewWindow) {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = window.with_webview(|wv| {
+            use webview2_com::Microsoft::Web::WebView2::Win32::{
+                ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+            };
+            use windows_core::Interface;
+
+            let controller = wv.controller();
+            unsafe {
+                if let Ok(core) = controller.CoreWebView2() {
+                    if let Ok(wv19) = core.cast::<ICoreWebView2_19>() {
+                        let _ = wv19.SetMemoryUsageTargetLevel(
+                            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+                        );
+                    }
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = window;
+    }
+}
+
+fn resume_overlay_webview(window: &WebviewWindow) {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = window.with_webview(|wv| {
+            use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_3;
+            use windows_core::Interface;
+
+            let controller = wv.controller();
+            unsafe {
+                if let Ok(core) = controller.CoreWebView2() {
+                    if let Ok(wv3) = core.cast::<ICoreWebView2_3>() {
+                        let _ = wv3.Resume();
+                    }
+                }
+                let _ = controller.SetIsVisible(true);
+            }
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = window;
+    }
+}
+
+fn suspend_overlay_webview_if_current(
+    window: &WebviewWindow,
+    gen_ref: &Arc<AtomicU64>,
+    expected_generation: u64,
+) {
+    #[cfg(target_os = "windows")]
+    {
+        let gen_check = Arc::clone(gen_ref);
+        let _ = window.with_webview(move |wv| {
+            if gen_check.load(Ordering::SeqCst) != expected_generation {
+                return;
+            }
+            use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_3;
+            use webview2_com::TrySuspendCompletedHandler;
+            use windows_core::Interface;
+
+            let controller = wv.controller();
+            unsafe {
+                let _ = controller.SetIsVisible(false);
+                if let Ok(core) = controller.CoreWebView2() {
+                    if let Ok(wv3) = core.cast::<ICoreWebView2_3>() {
+                        let handler =
+                            TrySuspendCompletedHandler::create(Box::new(|_res, _ok| Ok(())));
+                        let _ = wv3.TrySuspend(&handler);
+                    }
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (window, gen_ref, expected_generation);
+    }
+}
+
+pub fn ensure_overlay_window(
+    app: &AppHandle,
+    initial_summary: &OverlaySummary,
+    initial_corner: OverlayCorner,
+    timer_state: &OverlayTimerState,
+) -> Result<WebviewWindow, String> {
+    if let Some(existing) = app.get_webview_window("overlay") {
+        return Ok(existing);
+    }
+
+    let _guard = timer_state
+        .create_lock
+        .lock()
+        .map_err(|_| "OVERLAY_LOCK_ERROR".to_string())?;
+    if let Some(existing) = app.get_webview_window("overlay") {
+        return Ok(existing);
+    }
+
+    let init_script = build_initial_overlay_script(initial_summary, initial_corner)?;
+    let overlay = WebviewWindowBuilder::new(
+        app,
+        "overlay",
+        WebviewUrl::App("overlay.html".into()),
+    )
+    .title("ExiLense Overlay")
+    .inner_size(OVERLAY_LOGICAL_WIDTH, OVERLAY_LOGICAL_HEIGHT)
+    .decorations(false)
+    .transparent(true)
+    .always_on_top(true)
+    .focused(false)
+    .skip_taskbar(true)
+    .resizable(false)
+    .shadow(false)
+    .visible(false)
+    .additional_browser_args(WEBVIEW2_BROWSER_ARGS)
+    .initialization_script(init_script)
+    .build()
+    .map_err(|err| err.to_string())?;
+
+    configure_passive_overlay(&overlay);
+    set_webview_low_memory_target(&overlay);
+    Ok(overlay)
+}
+
+pub fn close_passive_overlay(app: &AppHandle, timer_state: &OverlayTimerState) {
+    timer_state.generation.fetch_add(1, Ordering::SeqCst);
+    if let Some(overlay) = app.get_webview_window("overlay") {
+        let _ = overlay.close();
+    }
 }
 
 pub fn configure_passive_overlay(window: &WebviewWindow) {
@@ -148,6 +312,23 @@ pub fn configure_passive_overlay(window: &WebviewWindow) {
     }
 }
 
+fn hide_overlay_window(window: &WebviewWindow) {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::Foundation::HWND;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+        if let Ok(hwnd) = window.hwnd() {
+            unsafe {
+                ShowWindow(hwnd.0 as HWND, SW_HIDE);
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = window.hide();
+    }
+}
+
 pub fn show_passive_overlay(
     window: &WebviewWindow,
     anchor_window: Option<&WebviewWindow>,
@@ -156,6 +337,7 @@ pub fn show_passive_overlay(
     timer_state: &OverlayTimerState,
 ) -> Result<(), String> {
     summary.validate()?;
+    let generation = timer_state.generation.fetch_add(1, Ordering::SeqCst) + 1;
     configure_passive_overlay(window);
 
     let monitor = anchor_window
@@ -189,6 +371,8 @@ pub fn show_passive_overlay(
         let _ = window.set_size(LogicalSize::new(OVERLAY_LOGICAL_WIDTH, OVERLAY_LOGICAL_HEIGHT));
     }
 
+    resume_overlay_webview(window);
+
     let duration_sec = summary.duration_sec;
     let _ = window.emit("overlay-corner", corner);
     window
@@ -210,14 +394,14 @@ pub fn show_passive_overlay(
         let _ = window.show();
     }
 
-    let generation = timer_state.generation.fetch_add(1, Ordering::SeqCst) + 1;
     let gen_ref = Arc::clone(&timer_state.generation);
     let win_clone = window.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(u64::from(duration_sec)));
         if gen_ref.load(Ordering::SeqCst) == generation {
             let _ = win_clone.emit("overlay-clear", ());
-            let _ = win_clone.hide();
+            hide_overlay_window(&win_clone);
+            suspend_overlay_webview_if_current(&win_clone, &gen_ref, generation);
         }
     });
 
@@ -225,9 +409,10 @@ pub fn show_passive_overlay(
 }
 
 pub fn hide_passive_overlay(window: &WebviewWindow, timer_state: &OverlayTimerState) {
-    timer_state.generation.fetch_add(1, Ordering::SeqCst);
+    let generation = timer_state.generation.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = window.emit("overlay-clear", ());
-    let _ = window.hide();
+    hide_overlay_window(window);
+    suspend_overlay_webview_if_current(window, &timer_state.generation, generation);
 }
 
 #[cfg(test)]
@@ -348,5 +533,39 @@ mod tests {
         let mut bad = ok.clone();
         bad.top_reasons.push("extra".to_string());
         assert!(bad.validate().is_err());
+    }
+
+    #[test]
+    fn tauri_conf_matches_shared_webview2_browser_args_and_defers_overlay() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let windows = conf["app"]["windows"].as_array().unwrap();
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0]["label"], "main");
+        assert_eq!(windows[0]["additionalBrowserArgs"], WEBVIEW2_BROWSER_ARGS);
+    }
+
+    #[test]
+    fn builds_escaped_initial_overlay_script() {
+        let summary = OverlaySummary {
+            request_id: "r1".to_string(),
+            profile_name: "Duelist".to_string(),
+            tier: Some(15),
+            item_name: Some("</script>\u{2028}Waystone".to_string()),
+            verdict: "HIGH".to_string(),
+            score: Some(60),
+            top_reasons: vec!["W2 (+30)".to_string()],
+            more_reasons_count: 0,
+            coverage_label: "1 of 1 recognized".to_string(),
+            is_demo: false,
+            is_unverified_pack: false,
+            duration_sec: 8,
+        };
+        let script = build_initial_overlay_script(&summary, OverlayCorner::BottomRight).unwrap();
+        assert!(script.starts_with("window.__EXILENSE_INITIAL_OVERLAY__ = "));
+        assert!(script.ends_with(';'));
+        assert!(!script.contains("</script>"));
+        assert!(!script.contains('\u{2028}'));
+        assert!(script.contains("\"corner\":\"bottom-right\""));
     }
 }

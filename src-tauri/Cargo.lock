@@ -798,7 +798,7 @@ dependencies = [
 
 [[package]]
 name = "exilense"
-version = "0.1.0"
+version = "0.1.4"
 dependencies = [
  "arboard",
  "chrono",
@@ -811,6 +811,8 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "uuid",
+ "webview2-com",
+ "windows-core",
  "windows-sys 0.59.0",
 ]
 

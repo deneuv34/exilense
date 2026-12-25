@@ -7,11 +7,28 @@ import {
   listenOverlaySummary
 } from "../shared/ipc";
 
+interface InitialOverlayPayload {
+  summary: OverlaySummary;
+  corner: OverlayCorner;
+}
+
+declare global {
+  interface Window {
+    __EXILENSE_INITIAL_OVERLAY__?: InitialOverlayPayload;
+  }
+}
+
 export function OverlayApp() {
-  const [summary, setSummary] = useState<OverlaySummary | null>(null);
-  const [corner, setCorner] = useState<OverlayCorner>("top-right");
+  const [summary, setSummary] = useState<OverlaySummary | null>(
+    () => window.__EXILENSE_INITIAL_OVERLAY__?.summary ?? null
+  );
+  const [corner, setCorner] = useState<OverlayCorner>(
+    () => window.__EXILENSE_INITIAL_OVERLAY__?.corner ?? "top-right"
+  );
 
   useEffect(() => {
+    delete window.__EXILENSE_INITIAL_OVERLAY__;
+
     let active = true;
     let unlistenSummary: (() => void) | undefined;
     let unlistenCorner: (() => void) | undefined;

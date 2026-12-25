@@ -1,6 +1,9 @@
 use crate::db::{AppSettings, BackupEntry, DatabaseManager, DbStatus, Profile, SaveProfilePayload, SettingsPatch};
 use crate::hotkey::{ArboardClipboardReader, HotkeyController, HotkeyStatus};
-use crate::overlay::{hide_passive_overlay, show_passive_overlay, OverlayCorner, OverlaySummary, OverlayTimerState};
+use crate::overlay::{
+    close_passive_overlay, ensure_overlay_window, hide_passive_overlay, show_passive_overlay,
+    OverlayCorner, OverlaySummary, OverlayTimerState,
+};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
@@ -63,13 +66,20 @@ pub fn get_settings(window: WebviewWindow, state: State<'_, AppState>) -> Result
 
 #[tauri::command]
 pub fn update_settings(
+    app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
     patch: SettingsPatch,
 ) -> Result<AppSettings, String> {
     require_main_window(&window)?;
-    let mut db = state.db.lock().map_err(|_| "DB_LOCK_ERROR".to_string())?;
-    db.update_settings(patch).map_err(|err| err.to_string())
+    let updated = {
+        let mut db = state.db.lock().map_err(|_| "DB_LOCK_ERROR".to_string())?;
+        db.update_settings(patch).map_err(|err| err.to_string())?
+    };
+    if updated.display_mode == "window" {
+        close_passive_overlay(&app, &state.overlay_timer);
+    }
+    Ok(updated)
 }
 
 #[tauri::command]
@@ -184,7 +194,7 @@ pub fn complete_hotkey_request(
 }
 
 #[tauri::command]
-pub fn show_overlay_summary(
+pub async fn show_overlay_summary(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -192,10 +202,9 @@ pub fn show_overlay_summary(
     corner: OverlayCorner,
 ) -> Result<(), String> {
     require_main_window(&window)?;
-    if let Some(overlay) = app.get_webview_window("overlay") {
-        show_passive_overlay(&overlay, Some(&window), corner, summary, &state.overlay_timer)?;
-    }
-    Ok(())
+    summary.validate()?;
+    let overlay = ensure_overlay_window(&app, &summary, corner, &state.overlay_timer)?;
+    show_passive_overlay(&overlay, Some(&window), corner, summary, &state.overlay_timer)
 }
 
 #[tauri::command]

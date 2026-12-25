@@ -20,22 +20,8 @@
         "minWidth": 840,
         "minHeight": 620,
         "resizable": true,
-        "visible": true
-      },
-      {
-        "label": "overlay",
-        "title": "ExiLense Overlay",
-        "url": "overlay.html",
-        "width": 448,
-        "height": 320,
-        "decorations": false,
-        "transparent": true,
-        "alwaysOnTop": true,
-        "focus": false,
-        "skipTaskbar": true,
-        "resizable": false,
-        "shadow": false,
-        "visible": false
+        "visible": true,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-gpu-compositing --in-process-gpu --renderer-process-limit=1 --js-flags=--max-old-space-size=48 --disable-background-networking --disable-component-update --disable-sync --disable-default-apps --disable-extensions"
       }
     ],
     "security": {

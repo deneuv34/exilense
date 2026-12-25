@@ -6,7 +6,7 @@ pub mod overlay;
 use commands::AppState;
 use db::DatabaseManager;
 use hotkey::{ArboardClipboardReader, HotkeyAction, HotkeyController, ShortcutEdge};
-use overlay::{configure_passive_overlay, OverlayTimerState};
+use overlay::{set_webview_low_memory_target, OverlayTimerState};
 use serde::Serialize;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
@@ -119,8 +119,24 @@ pub fn run() {
                 overlay_timer: OverlayTimerState::default(),
             });
 
-            if let Some(overlay) = app.get_webview_window("overlay") {
-                configure_passive_overlay(&overlay);
+            if let Some(main_win) = app.get_webview_window("main") {
+                set_webview_low_memory_target(&main_win);
+                let main_clone = main_win.clone();
+                main_win.on_window_event(move |event| match event {
+                    tauri::WindowEvent::Resized(_) => {
+                        if main_clone.is_minimized().unwrap_or(false) {
+                            set_webview_low_memory_target(&main_clone);
+                        }
+                    }
+                    tauri::WindowEvent::CloseRequested { .. } => {
+                        if let Some(overlay) =
+                            main_clone.app_handle().get_webview_window("overlay")
+                        {
+                            let _ = overlay.close();
+                        }
+                    }
+                    _ => {}
+                });
             }
             Ok(())
         })
